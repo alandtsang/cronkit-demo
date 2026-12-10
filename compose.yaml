@@ -1,0 +1,63 @@
+x-app: &app
+  build: .
+  restart: unless-stopped
+  stop_grace_period: 45s
+  environment: &env
+    MYSQL_DSN: "demo:${MYSQL_PASSWORD:?required}@tcp(mysql:3306)/cronkit?parseTime=true&loc=UTC"
+    REDIS_ADDR: redis:6379
+    CRONKIT_NAMESPACE: cronkit-demo
+    TRUSTED_ORIGIN: http://localhost:8080
+    ADMIN_PASSWORD: "${ADMIN_PASSWORD:?required}"
+    OPERATOR_PASSWORD: "${OPERATOR_PASSWORD:?required}"
+    VIEWER_PASSWORD: "${VIEWER_PASSWORD:?required}"
+  depends_on:
+    migrate:
+      condition: service_completed_successfully
+    redis:
+      condition: service_healthy
+services:
+  mysql:
+    image: mysql:8.0
+    environment:
+      MYSQL_ROOT_PASSWORD: "${MYSQL_ROOT_PASSWORD:?required}"
+      MYSQL_DATABASE: cronkit
+      MYSQL_USER: demo
+      MYSQL_PASSWORD: "${MYSQL_PASSWORD:?required}"
+    volumes: [mysql-data:/var/lib/mysql]
+    healthcheck:
+      test: [CMD-SHELL, 'mysql -h 127.0.0.1 -u demo -p"$$MYSQL_PASSWORD" cronkit -e "SELECT 1"']
+      interval: 5s
+      timeout: 5s
+      retries: 40
+  redis:
+    image: redis:7-alpine
+    healthcheck:
+      test: [CMD, redis-cli, ping]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  migrate:
+    build: .
+    command: [migrate]
+    environment:
+      MYSQL_DSN: "demo:${MYSQL_PASSWORD:?required}@tcp(mysql:3306)/cronkit?parseTime=true&loc=UTC"
+    depends_on:
+      mysql:
+        condition: service_healthy
+  app-1:
+    <<: *app
+    environment:
+      <<: *env
+      INSTANCE_NAME: app-1
+  app-2:
+    <<: *app
+    environment:
+      <<: *env
+      INSTANCE_NAME: app-2
+  nginx:
+    image: nginx:alpine
+    ports: ["127.0.0.1:8080:80"]
+    volumes: [./deploy/nginx/nginx.conf:/etc/nginx/nginx.conf:ro]
+    depends_on: [app-1, app-2]
+volumes:
+  mysql-data:
