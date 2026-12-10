@@ -12,13 +12,6 @@ jobs:
           go-version: '1.25.x'
           cache: false
       - run: go mod tidy
-      - run: |
-          gofmt -w cmd internal
-          for path in go.sum cmd/demo/main.go internal/jobs/jobs.go internal/server/server.go internal/server/server_test.go; do
-            printf 'BEGIN_SOURCE:%s\\n' "$path"
-            base64 -w0 "$path"
-            printf '\\nEND_SOURCE:%s\\n' "$path"
-          done
       - run: go vet ./...
       - run: go test -race ./...
       - run: go build ./cmd/demo

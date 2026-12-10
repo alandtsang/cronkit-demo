@@ -24,7 +24,7 @@ go test -race ./...
 go build ./cmd/demo
 ```
 
-首次 tidy 生成 go.sum。初始 PR 尚未包含 go.sum：请运行 `go mod tidy` 并提交生成的 go.sum。当前执行环境无法联网下载依赖，故尚未完成编译或容器测试。Dockerfile 在构建时下载依赖并 tidy。
+首次 tidy 生成 go.sum。已提交由 GitHub Actions `go mod tidy` 生成的 go.sum；如本地执行 tidy 产生 go.mod 或 go.sum 的变更，请一并提交。项目已通过 GitHub Actions 的 Go 编译、竞态测试及容器 Smoke Test；生产场景仍需独立验收。Dockerfile 在构建时下载依赖并 tidy。
 
 ## 验收
 
