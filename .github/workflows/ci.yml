@@ -15,8 +15,11 @@ jobs:
       - run: go vet ./...
       - run: go test -race ./...
       - run: go build ./cmd/demo
-      - run: cp .env.example .env && docker compose up -d --build
+      - run: cp .env.example .env && docker compose -f compose.yaml -f compose.acceptance.yaml up -d --build
       - run: bash scripts/smoke-test.sh
       - run: bash scripts/acceptance-test.sh
+      - run: bash scripts/distributed-test.sh
+      - run: bash scripts/distributed-lifecycle-test.sh
+      - run: bash scripts/distributed-worker-test.sh
       - if: always()
-        run: docker compose logs && docker compose down -v
+        run: docker compose -f compose.yaml -f compose.acceptance.yaml logs && docker compose -f compose.yaml -f compose.acceptance.yaml down -v
