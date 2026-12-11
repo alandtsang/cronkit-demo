@@ -5,6 +5,7 @@ import (
 	"errors"
 	"github.com/alandtsang/cronkit"
 	"log"
+	"os"
 	"time"
 )
 
@@ -34,6 +35,21 @@ func Register(ctx context.Context, m *cronkit.DurableManager, instance string) e
 		{Name: "panic_demo", Schedule: "0 0 1 1 *", Timezone: "UTC", Handler: func(context.Context) error { panic("demo panic") }},
 		{Name: "long_running", Schedule: "0 0 1 1 *", Timezone: "UTC", Timeout: 90 * time.Second, Handler: work("long_running", 60*time.Second)},
 		{Name: "parallel_demo", Schedule: "0 0 1 1 *", Timezone: "UTC", Timeout: 30 * time.Second, Concurrency: cronkit.Allow, Handler: work("parallel_demo", 15*time.Second)},
+	}
+	if os.Getenv("CRONKIT_BENCHMARK_MODE") == "1" {
+		for _, bench := range []struct {
+			name string
+			delay time.Duration
+			policy cronkit.ConcurrencyPolicy
+		}{{"bench_noop", 0, cronkit.Allow}, {"bench_fast", 10*time.Millisecond, cronkit.Allow}, {"bench_medium", 100*time.Millisecond, cronkit.Allow}, {"bench_lock", 10*time.Millisecond, cronkit.Forbid}} {
+			delay := bench.delay
+			defs = append(defs, cronkit.JobDefinition{Name: bench.name, Schedule: "0 0 1 1 *", Timezone: "UTC", Enabled: true, Timeout: 10*time.Second, Concurrency: bench.policy, Handler: func(ctx context.Context) error {
+				if delay == 0 { return ctx.Err() }
+				timer := time.NewTimer(delay)
+				defer timer.Stop()
+				select { case <-ctx.Done(): return ctx.Err(); case <-timer.C: return nil }
+			}})
+		}
 	}
 	for _, d := range defs {
 		if err := m.Register(ctx, d); err != nil {

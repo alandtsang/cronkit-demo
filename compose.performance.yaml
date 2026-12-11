@@ -1,0 +1,11 @@
+services:
+  app-1:
+    environment:
+      CRONKIT_BENCHMARK_MODE: "1"
+      CRONKIT_NAMESPACE: cronkit-benchmark
+  app-2:
+    environment:
+      CRONKIT_BENCHMARK_MODE: "1"
+      CRONKIT_NAMESPACE: cronkit-benchmark
+  mysql:
+    ports: ["127.0.0.1:13306:3306"]
