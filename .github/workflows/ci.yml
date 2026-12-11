@@ -27,5 +27,7 @@ jobs:
       - run: bash scripts/performance-test.sh
       - run: docker compose -f compose.yaml -f compose.acceptance.yaml -f compose.performance.yaml up -d --build --wait
       - run: bash scripts/queue-performance-test.sh
+      - run: bash scripts/isolated-performance-test.sh
+      - run: bash scripts/scheduler-performance-test.sh
       - if: always()
         run: docker compose -f compose.yaml -f compose.acceptance.yaml -f compose.performance.yaml logs && docker compose -f compose.yaml -f compose.acceptance.yaml -f compose.performance.yaml down -v

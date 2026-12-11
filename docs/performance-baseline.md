@@ -14,3 +14,16 @@ User-reported local results, CronKit v0.3.0, demo PR #5 phase 1. Hardware and Do
 | idempotent_trigger |1000|100|667.12|138.41|234.61|289.97|329.33|
 
 Not sustained capacity or unique execution throughput. Repeat runs before attributing tail latency to any component.
+
+## Mixed producer/consumer baseline — bench_noop
+
+User-reported local results; two instances, eight workers, one run per setting. All 16,100 unique triggers succeeded with exactly one execution per trigger.
+
+| Triggers | Concurrency | Admission TPS | E2E TPS | Peak pending | Admission s | Drain s | Total s | Queue P50 s | Queue P99 s | Attempt P99 ms | App-1 / App-2 |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+|100|10|44.08|32.74|62|2.269|0.785|3.054|1.231|1.661|360.202|50 / 50|
+|1000|20|82.91|54.58|693|12.061|6.260|18.321|7.234|7.702|510.949|500 / 500|
+|5000|50|123.77|68.72|4245|40.399|32.357|72.756|33.753|35.675|434.723|2496 / 2504|
+|10000|100|136.50|70.47|9257|73.260|68.640|141.900|66.215|69.093|780.872|4997 / 5003|
+
+Peak pending sampled every 250ms. Mixed workload is not isolated consumer capacity. Hardware and resource limits unknown.
