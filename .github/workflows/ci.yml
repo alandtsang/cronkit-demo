@@ -23,5 +23,6 @@ jobs:
       - run: bash scripts/distributed-worker-test.sh
       - run: bash scripts/fault-acceptance-test.sh
       - run: bash scripts/fault-storage-test.sh
+      - run: bash scripts/fault-cluster-test.sh
       - if: always()
         run: docker compose -f compose.yaml -f compose.acceptance.yaml logs && docker compose -f compose.yaml -f compose.acceptance.yaml down -v
