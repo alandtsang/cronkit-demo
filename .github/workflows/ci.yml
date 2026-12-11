@@ -29,5 +29,11 @@ jobs:
       - run: bash scripts/queue-performance-test.sh
       - run: bash scripts/isolated-performance-test.sh
       - run: bash scripts/scheduler-performance-test.sh
+      - run: BENCHMARK_INSTANCES=1 bash scripts/scaling-performance-test.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: scaling-diagnostics
+          path: benchmark-results/
       - if: always()
         run: docker compose -f compose.yaml -f compose.acceptance.yaml -f compose.performance.yaml logs && docker compose -f compose.yaml -f compose.acceptance.yaml -f compose.performance.yaml down -v

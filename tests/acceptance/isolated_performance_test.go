@@ -22,8 +22,9 @@ func benchmarkDB(t *testing.T) (*sql.DB, context.Context) {
 	db, err := sql.Open("mysql", os.Getenv("BENCHMARK_DSN"))
 	if err != nil { t.Fatal(err) }
 	t.Cleanup(func(){db.Close()})
-	db.SetMaxOpenConns(20)
-	db.SetMaxIdleConns(10)
+	pool := perfInt(t, "BENCHMARK_POOL", 20, 80)
+	db.SetMaxOpenConns(pool)
+	db.SetMaxIdleConns(pool)
 	ctx,cancel:=context.WithTimeout(context.Background(),20*time.Minute)
 	t.Cleanup(cancel)
 	if err=db.PingContext(ctx);err!=nil {t.Fatal(err)}
@@ -46,6 +47,7 @@ func TestIsolatedProducer(t *testing.T) {
 	key:=os.Getenv("BENCHMARK_BATCH")
 	if key=="" {t.Fatal("missing batch")}
 	before:=db.Stats()
+	t.Logf("PRODUCER max_open=%d", before.MaxOpenConnections)
 	samples,wall:=perfBurst(n,c,func(i int)(string,error){
 		k,e:=store.ManualDedupKey(job,fmt.Sprintf("%s-%d",key,i));if e!=nil{return "",e}
 		var id [16]byte
@@ -95,6 +97,10 @@ func TestIsolatedConsumer(t *testing.T) {
 	}
 	if err=rows.Err();err!=nil {t.Fatal(err)}
 	if len(seen)!=n||!last.After(first){t.Fatalf("invalid completion count/window: %d",len(seen))}
+	if os.Getenv("BENCHMARK_INSTANCES") != "" {
+		want := perfInt(t,"BENCHMARK_INSTANCES",2,8)
+		if len(workers)!=want {t.Fatalf("expected %d participating instances, got %v",want,workers)}
+	}
 	sort.Slice(durations,func(i,j int)bool{return durations[i]<durations[j]})
 	t.Logf("CONSUMER triggers=%d success=%d workers=%v execution_window=%s success_tps=%.2f attempt_p50=%s attempt_p99=%s",n,len(seen),workers,last.Sub(first),float64(n)/last.Sub(first).Seconds(),durations[(n*50+99)/100-1],durations[(n*99+99)/100-1])
 }

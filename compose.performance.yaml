@@ -3,9 +3,11 @@ services:
     environment:
       CRONKIT_BENCHMARK_MODE: "1"
       CRONKIT_NAMESPACE: cronkit-benchmark
+      BENCHMARK_WORKERS: "${BENCHMARK_WORKERS:-4}"
   app-2:
     environment:
       CRONKIT_BENCHMARK_MODE: "1"
       CRONKIT_NAMESPACE: cronkit-benchmark
+      BENCHMARK_WORKERS: "${BENCHMARK_WORKERS:-4}"
   mysql:
     ports: ["127.0.0.1:13306:3306"]

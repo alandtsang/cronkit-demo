@@ -27,3 +27,14 @@ User-reported local results; two instances, eight workers, one run per setting. 
 |10000|100|136.50|70.47|9257|73.260|68.640|141.900|66.215|69.093|780.872|4997 / 5003|
 
 Peak pending sampled every 250ms. Mixed workload is not isolated consumer capacity. Hardware and resource limits unknown.
+
+## Isolated baseline (20 producer connections, 2 instances / 8 workers)
+
+| N | Concurrency | Producer TPS | Producer P99 ms | Pool waits | Cumulative wait s | Consumer TPS | Consumer window s | Attempt P99 ms |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+|100|10|77.36|169.085|0|0|85.16|1.174|103.805|
+|1000|20|74.09|812.518|0|0|106.00|9.434|220.027|
+|5000|50|66.11|4401.438|4980|2251.691|102.29|48.881|168.852|
+|10000|100|68.96|13877.633|9980|11542.468|78.55|127.308|228.065|
+
+All 16,100 triggers succeeded with one execution each. Scheduler smoke (3 samples): schedule-to-enqueue P50 13.275 ms, max 24.007 ms; enqueue-to-claim P50 135.286 ms, max 735.892 ms. Mixed and isolated tests differ in pool capacity and network path. No root cause established.
