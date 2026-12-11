@@ -17,5 +17,6 @@ jobs:
       - run: go build ./cmd/demo
       - run: cp .env.example .env && docker compose up -d --build
       - run: bash scripts/smoke-test.sh
+      - run: bash scripts/acceptance-test.sh
       - if: always()
         run: docker compose logs && docker compose down -v
