@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/alandtsang/cronkit"
+	"github.com/alandtsang/cronkit/store"
 	"github.com/alandtsang/cronkit-demo/internal/jobs"
 	"github.com/alandtsang/cronkit-demo/internal/server"
 	rl "github.com/alandtsang/cronkit/locker/redis"
@@ -52,6 +53,21 @@ func run() error {
 	if len(os.Args) > 1 {
 		if os.Args[1] == "migrate" {
 			return ms.Migrate(startup, db)
+		}
+		if os.Args[1] == "acceptance-trigger" && os.Getenv("CRONKIT_ACCEPTANCE_MODE") == "1" && len(os.Args) == 5 {
+			s, err := ms.NewWithDeadlockClassifier(db, func(err error) bool { var e *driver.MySQLError; return errors.As(err, &e) && e.Number == 1213 })
+			if err != nil { return err }
+			job := store.JobKey{Namespace: env("CRONKIT_NAMESPACE", "cronkit-demo"), Name: os.Args[2]}
+			j, err := s.GetJob(startup, job)
+			if err != nil { return err }
+			key, err := store.ManualDedupKey(job, os.Args[4])
+			if err != nil { return err }
+			var id [16]byte
+			if _, err := rand.Read(id[:]); err != nil { return err }
+			tr, err := s.Enqueue(startup, store.Trigger{ID: hex.EncodeToString(id[:]), Job: job, Type: store.Manual, DedupKey: key, ConfigVersion: j.Version, TargetInstance: os.Args[3], RequestedBy: "acceptance"})
+			if err != nil { return err }
+			fmt.Println(tr.ID)
+			return nil
 		}
 		return fmt.Errorf("unknown command %s", os.Args[1])
 	}
