@@ -30,6 +30,7 @@ jobs:
       - run: bash scripts/isolated-performance-test.sh
       - run: bash scripts/scheduler-performance-test.sh
       - run: BENCHMARK_INSTANCES=1 bash scripts/scaling-performance-test.sh
+      - run: BENCHMARK_DIAGNOSTICS=1 BENCHMARK_JOBS=10 BENCHMARK_INSTANCES=1 bash scripts/scaling-performance-test.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -3,6 +3,7 @@ package jobs
 import (
 	"context"
 	"errors"
+	"fmt"
 	"github.com/alandtsang/cronkit"
 	"log"
 	"os"
@@ -37,6 +38,9 @@ func Register(ctx context.Context, m *cronkit.DurableManager, instance string) e
 		{Name: "parallel_demo", Schedule: "0 0 1 1 *", Timezone: "UTC", Timeout: 30 * time.Second, Concurrency: cronkit.Allow, Handler: work("parallel_demo", 15*time.Second)},
 	}
 	if os.Getenv("CRONKIT_BENCHMARK_MODE") == "1" {
+		for i := 1; i < 100; i++ {
+			defs = append(defs, cronkit.JobDefinition{Name: fmt.Sprintf("bench_noop_%03d", i), Schedule: "0 0 1 1 *", Timezone: "UTC", Enabled: true, Timeout: 10*time.Second, Concurrency: cronkit.Allow, Handler: func(ctx context.Context) error { return ctx.Err() }})
+		}
 		for _, bench := range []struct {
 			name string
 			delay time.Duration

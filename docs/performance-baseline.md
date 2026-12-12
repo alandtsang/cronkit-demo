@@ -38,3 +38,31 @@ Peak pending sampled every 250ms. Mixed workload is not isolated consumer capaci
 |10000|100|68.96|13877.633|9980|11542.468|78.55|127.308|228.065|
 
 All 16,100 triggers succeeded with one execution each. Scheduler smoke (3 samples): schedule-to-enqueue P50 13.275 ms, max 24.007 ms; enqueue-to-claim P50 135.286 ms, max 735.892 ms. Mixed and isolated tests differ in pool capacity and network path. No root cause established.
+
+## Scaling A/B/C (user local runs)
+
+A: 5000 triggers, concurrency 100, 2x4 workers. Pool / TPS / P99 seconds / pool wait seconds / row lock wait seconds:
+
+| Pool | TPS | P99 s | Pool wait s | Row lock wait s |
+|---:|---:|---:|---:|---:|
+|10|82.04|11.356|5437.439|521.394|
+|20|75.43|12.880|5255.085|1227.775|
+|40|65.77|7.377|4512.919|2920.028|
+|80|100.01|2.643|977.862|3881.596|
+
+Each had 4999 global row lock waits and 5000 successful executions.
+
+B/C: 10000 triggers each, producer pool/concurrency 20. All successful.
+
+| Experiment | Instances | Workers/instance | TPS | P50 ms | P99 ms | Row waits | Row wait s | Rows read | Rollbacks |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+|B|1|4|53.35|21.637|98.161|29968|445.232|22511520|5|
+|B|2|4|96.25|27.712|130.376|30024|556.508|14732420|13|
+|B|4|4|126.71|42.770|162.040|30034|1008.185|12104551|15|
+|C|2|1|102.83|7.751|29.277|13732|32.957|17207962|1|
+|C|2|2|99.90|14.438|60.651|26625|214.770|18509023|11|
+|C|2|4|98.60|27.199|124.001|30028|545.343|18798753|13|
+|C|2|8|123.96|41.717|199.741|30052|1037.396|15235581|47|
+|C|2|16|123.44|79.863|331.121|30092|2288.040|14715343|92|
+
+Global counters include benchmark polling and background activity. Rollbacks are not deadlock counts. History grew across runs; hardware unknown. SDK v0.3.0 Enqueue and Claim use exclusive job locks, Claim also exclusive instance lock; causal contribution needs controlled tests. B/C total 80000 distinct tasks (B repeated in C output excluded).

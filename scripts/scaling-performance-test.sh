@@ -2,6 +2,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 set -a; source .env; set +a
+export BENCHMARK_JOBS="${BENCHMARK_JOBS:-1}"
+export BENCHMARK_POLL_MS="${BENCHMARK_POLL_MS:-250}"
+[[ "$BENCHMARK_JOBS" =~ ^(1|10|100)$ ]]
 export BENCHMARK_WORKERS="${BENCHMARK_WORKERS:-4}"
 export BENCHMARK_POOL="${BENCHMARK_POOL:-20}"
 export BENCHMARK_INSTANCES="${BENCHMARK_INSTANCES:-2}"
@@ -39,12 +42,19 @@ trap 'rm -f "$override"; compose=("${base[@]}"); cleanup' EXIT
 trap 'rm -f "$override"; compose=("${base[@]}"); cleanup' EXIT
 # Build before timing; keep MySQL and Redis running.
 "${compose[@]}" build app-1
+mysql_query(){
+ "${compose[@]}" exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -u root -N -B -e "$1"' sh "$1"
+}
 snapshot(){
  local label=$1
+ if [[ "${BENCHMARK_DIAGNOSTICS:-0}" == 1 ]]; then
+  mysql_query "SELECT DIGEST, COUNT_STAR, SUM_TIMER_WAIT, SUM_ROWS_EXAMINED, SUM_LOCK_TIME, DIGEST_TEXT FROM performance_schema.events_statements_summary_by_digest WHERE SCHEMA_NAME=\x27cronkit\x27 AND DIGEST IS NOT NULL" >"$out/$label.digest.tsv"
+ fi
  "${compose[@]}" exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -u root -N -B -e "SHOW GLOBAL STATUS"' >"$out/$label.mysql.tsv"
  "${compose[@]}" exec -T redis redis-cli INFO >"$out/$label.redis.txt"
 }
 printf 'instances=%s workers_per_instance=%s producer_pool=%s requests=%s concurrency=%s\n' "$BENCHMARK_INSTANCES" "$BENCHMARK_WORKERS" "$BENCHMARK_POOL" "${QUEUE_REQUESTS:-100}" "${QUEUE_CONCURRENCY:-10}" | tee "$out/config.txt"
+printf "jobs=%s poll_ms=%s\n" "$BENCHMARK_JOBS" "$BENCHMARK_POLL_MS" >>"$out/config.txt"
 docker version >"$out/docker-version.txt"
 docker info --format 'CPUs={{.NCPU}} Memory={{.MemTotal}}' >"$out/resources.txt"
 sample(){
@@ -52,6 +62,9 @@ sample(){
   printf '%s\n' "$(date -u +%FT%TZ)"
   ids=$("${compose[@]}" ps -q --status running)
   if [[ -n "$ids" ]]; then docker stats --no-stream --format '{{json .}}' $ids; fi
+  if [[ "${BENCHMARK_DIAGNOSTICS:-0}" == 1 ]]; then
+   { date -u +%FT%TZ; mysql_query "SELECT r.OBJECT_NAME,r.INDEX_NAME,r.LOCK_MODE,b.LOCK_MODE,COUNT(*) FROM performance_schema.data_lock_waits w JOIN performance_schema.data_locks r ON r.ENGINE_LOCK_ID=w.REQUESTING_ENGINE_LOCK_ID JOIN performance_schema.data_locks b ON b.ENGINE_LOCK_ID=w.BLOCKING_ENGINE_LOCK_ID WHERE r.OBJECT_SCHEMA=\x27cronkit\x27 GROUP BY 1,2,3,4"; } >>"$out/locks.tsv" 2>&1
+  fi
   sleep 2
  done
 }
@@ -59,6 +72,9 @@ sample >"$out/docker-stats.jsonl" 2>&1 & sampler=$!
 snapshot producer-before
 CRONKIT_ISOLATED_PRODUCER=1 go test -count=1 -v -timeout=25m ./tests/acceptance -run '^TestIsolatedProducer$' | tee "$out/producer.log"
 snapshot producer-after
+if [[ "${BENCHMARK_DIAGNOSTICS:-0}" == 1 ]]; then
+ mysql_query "USE cronkit; EXPLAIN FORMAT=JSON SELECT * FROM cron_triggers WHERE namespace=\x27cronkit-benchmark\x27 AND state=\x27pending\x27 AND available_at<=UTC_TIMESTAMP(6) AND (target_instance=\x27\x27 OR target_instance=\x27diagnostic-instance\x27) AND job_name IN (\x27bench_noop\x27) ORDER BY available_at,id LIMIT 1 FOR UPDATE SKIP LOCKED" >"$out/claim-explain.txt"
+fi
 snapshot consumer-before
 "${compose[@]}" up -d --no-deps --no-build --scale "app-1=$BENCHMARK_INSTANCES" app-1
 CRONKIT_ISOLATED_CONSUMER=1 go test -count=1 -v -timeout=25m ./tests/acceptance -run '^TestIsolatedConsumer$' | tee "$out/consumer.log"
@@ -75,4 +91,7 @@ for phase in ['producer','consumer']:
         if k in a and k in b:
             print('MYSQL',phase,k,int(b[k])-int(a[k]))
 PY
+if [[ "${BENCHMARK_DIAGNOSTICS:-0}" == 1 ]]; then
+ python3 scripts/diagnostic-summary.py "$out" | tee "$out/diagnostic-summary.txt"
+fi
 echo "Diagnostics: $out"
