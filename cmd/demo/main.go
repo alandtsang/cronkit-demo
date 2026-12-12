@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strconv"
 	"syscall"
 	"time"
 
@@ -106,7 +107,12 @@ func run() error {
 		return err
 	}
 	instance := env("INSTANCE_NAME", "local") + "-" + hex.EncodeToString(id[:])
-	m, err := cronkit.NewDurable(cronkit.DurableOptions{Store: s, Locker: l, Namespace: ns, InstanceID: instance, Workers: 4, LeaseTTL: 30 * time.Second, OnError: func(e error) { log.Printf("cronkit: %v", e) }})
+	workers := 4
+	if os.Getenv("CRONKIT_BENCHMARK_MODE") == "1" {
+		workers, err = strconv.Atoi(env("BENCHMARK_WORKERS", "4"))
+		if err != nil || workers < 1 || workers > 16 { return fmt.Errorf("invalid BENCHMARK_WORKERS") }
+	}
+	m, err := cronkit.NewDurable(cronkit.DurableOptions{Store: s, Locker: l, Namespace: ns, InstanceID: instance, Workers: workers, LeaseTTL: 30 * time.Second, OnError: func(e error) { log.Printf("cronkit: %v", e) }})
 	if err != nil {
 		return err
 	}
