@@ -9,6 +9,8 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+ "runtime"
+ "encoding/json"
 	"os"
 	"os/signal"
 	"strconv"
@@ -126,7 +128,21 @@ func run() error {
 	if err = m.Start(ctx); err != nil {
 		return err
 	}
-	srv := &http.Server{Addr: env("HTTP_ADDR", ":8080"), Handler: h, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 60 * time.Second}
+	if os.Getenv("CRONKIT_SOAK_MODE") == "1" {
+ mux := http.NewServeMux()
+ mux.Handle("/", h)
+ mux.HandleFunc("/internal/soak", func(w http.ResponseWriter, req *http.Request) {
+  if req.Method != http.MethodGet { w.WriteHeader(http.StatusMethodNotAllowed); return }
+  var mem runtime.MemStats
+  runtime.ReadMemStats(&mem)
+  var rss uint64
+  if raw,e:=os.ReadFile("/proc/self/statm");e==nil {var pages uint64; if _,e=fmt.Sscan(string(raw),&pages,&rss);e==nil {rss*=uint64(os.Getpagesize())} else {rss=0}}
+  w.Header().Set("Content-Type", "application/json")
+  _ = json.NewEncoder(w).Encode(map[string]interface{}{"instance":instance,"rss_bytes":rss,"heap_alloc":mem.HeapAlloc,"heap_inuse":mem.HeapInuse,"sys":mem.Sys,"num_gc":mem.NumGC,"last_gc":mem.LastGC,"next_gc":mem.NextGC,"goroutines":runtime.NumGoroutine(),"mysql":db.Stats(),"redis":client.PoolStats()})
+ })
+ h = mux
+ }
+ srv := &http.Server{Addr: env("HTTP_ADDR", ":8080"), Handler: h, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 60 * time.Second}
 	errs := make(chan error, 1)
 	go func() { errs <- srv.ListenAndServe() }()
 	log.Printf("instance=%s listening %s", instance, srv.Addr)

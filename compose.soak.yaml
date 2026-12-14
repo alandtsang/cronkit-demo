@@ -1,0 +1,19 @@
+services:
+  app-1:
+    environment:
+      CRONKIT_SOAK_MODE: "1"
+      CRONKIT_BENCHMARK_MODE: "1"
+      CRONKIT_NAMESPACE: cronkit-soak
+      BENCHMARK_WORKERS: "4"
+    ports: ["127.0.0.1:28081:8080"]
+  app-2:
+    environment:
+      CRONKIT_SOAK_MODE: "1"
+      CRONKIT_BENCHMARK_MODE: "1"
+      CRONKIT_NAMESPACE: cronkit-soak
+      BENCHMARK_WORKERS: "4"
+    ports: ["127.0.0.1:28082:8080"]
+  mysql:
+    ports: ["127.0.0.1:23306:3306"]
+  nginx:
+    profiles: ["unused"]
