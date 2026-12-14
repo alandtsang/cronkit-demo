@@ -26,6 +26,21 @@ go build ./cmd/demo
 
 首次 tidy 生成 go.sum。已提交由 GitHub Actions `go mod tidy` 生成的 go.sum；如本地执行 tidy 产生 go.mod 或 go.sum 的变更，请一并提交。项目已通过 GitHub Actions 的 Go 编译、竞态测试及容器 Smoke Test；生产场景仍需独立验收。Dockerfile 在构建时下载依赖并 tidy。
 
+## 项目定位与架构
+
+本仓库是 CronKit SDK 的独立集成参考和验收环境，而非独立调度服务产品。应用注册 Go Handler，SDK 负责调度、持久化队列、执行和管理界面。
+
+```text
+Browser / API -> Nginx -> App-1 / App-2
+                           |       |
+                           +-------+--> MySQL (jobs, triggers, executions, instances)
+                           +-------+--> Redis (distributed job leases)
+```
+
+角色：viewer 只读，operator 可手动触发和暂停/恢复，admin 可修改配置。默认模拟任务包括 heartbeat、data_sync、daily_report、retry_demo、timeout_demo、panic_demo、long_running、parallel_demo。后五个默认暂停。可在管理界面恢复后手动触发。
+
+详见 [架构](docs/architecture.md) 和 [已知限制](docs/known-limitations.md)。
+
 ## 验收
 
 ```sh
@@ -34,6 +49,18 @@ bash scripts/fault-test.sh
 ```
 
 Smoke 需要 curl、Python 3、Bash，假定初始任务配置未修改。故障脚本是人工观察演练，不是自动化断言。详见 [docs/scenarios.md](docs/scenarios.md)。
+
+完整验收按需运行，不要并行执行或对生产环境执行：
+
+| 类型 | 指南 |
+|---|---|
+| 功能 | [Functional](docs/functional-acceptance.md) |
+| 分布式 | [Distributed](docs/distributed-acceptance.md) |
+| 故障 | [Fault](docs/fault-acceptance.md) |
+| 性能 | [Performance](docs/performance.md) |
+| 稳定性 | [Stability](docs/stability-acceptance.md) |
+
+[验收总报告](docs/acceptance-summary.md) · [SDK 优化路线](docs/sdk-v0.4-backlog.md) · [CHANGELOG](CHANGELOG.md) · [Release notes](docs/release-v0.1.0.md)
 
 ## 停止
 
