@@ -54,7 +54,7 @@ func TestSoak(t *testing.T) {
  client:=&http.Client{Timeout:5*time.Second}
  sample:=func() {
   var pending,claimed int
-  if e:=db.QueryRowContext(ctx,"SELECT COALESCE(SUM(state=\'pending\'),0),COALESCE(SUM(state=\'claimed\'),0) FROM cron_triggers WHERE namespace=? AND state IN (\'pending\',\'claimed\')",job.Namespace).Scan(&pending,&claimed);e!=nil {t.Fatal(e)}
+  if e:=db.QueryRowContext(ctx,"SELECT COALESCE(SUM(state='pending'),0),COALESCE(SUM(state='claimed'),0) FROM cron_triggers WHERE namespace=? AND state IN ('pending','claimed')",job.Namespace).Scan(&pending,&claimed);e!=nil {t.Fatal(e)}
   t.Logf("SOAK_QUEUE pending=%d claimed=%d",pending,claimed)
   for _,port:=range []int{28081,28082} {
    req,e:=http.NewRequestWithContext(ctx,http.MethodGet,fmt.Sprintf("http://127.0.0.1:%d/internal/soak",port),nil)
