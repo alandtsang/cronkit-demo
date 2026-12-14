@@ -10,6 +10,7 @@ import (
  "fmt"
  "net/http"
  "os"
+ "sort"
  "testing"
  "time"
 
@@ -43,6 +44,7 @@ func TestSoak(t *testing.T) {
  s,err:=ms.NewWithDeadlockClassifier(db,func(err error)bool{var e *driver.MySQLError;return errors.As(err,&e)&&e.Number==1213})
  if err!=nil {t.Fatal(err)}
  job:=store.JobKey{Namespace:"cronkit-soak",Name:"bench_fast"}
+ if v:=os.Getenv("SOAK_JOB");v!="" {if v!="bench_fast" && v!="bench_lock" {t.Fatal("invalid SOAK_JOB")};job.Name=v}
  j,err:=s.GetJob(ctx,job)
  if err!=nil {t.Fatal(err)}
  if !j.Enabled {t.Fatal("soak job disabled")}
@@ -51,6 +53,9 @@ func TestSoak(t *testing.T) {
  batch:="soak-"+hex.EncodeToString(nonce[:])
  client:=&http.Client{Timeout:5*time.Second}
  sample:=func() {
+  var pending,claimed int
+  if e:=db.QueryRowContext(ctx,"SELECT COALESCE(SUM(state=\'pending\'),0),COALESCE(SUM(state=\'claimed\'),0) FROM cron_triggers WHERE namespace=? AND state IN (\'pending\',\'claimed\')",job.Namespace).Scan(&pending,&claimed);e!=nil {t.Fatal(e)}
+  t.Logf("SOAK_QUEUE pending=%d claimed=%d",pending,claimed)
   for _,port:=range []int{28081,28082} {
    req,e:=http.NewRequestWithContext(ctx,http.MethodGet,fmt.Sprintf("http://127.0.0.1:%d/internal/soak",port),nil)
    if e!=nil {t.Fatal(e)}
@@ -84,7 +89,9 @@ func TestSoak(t *testing.T) {
  }
  if accepted==0 {t.Fatal("no accepted triggers")}
  t.Logf("SOAK_ADMISSION batch=%s accepted=%d elapsed=%s actual_rate=%.2f",batch,accepted,time.Since(start),float64(accepted)/time.Since(start).Seconds())
- drainDeadline:=time.Now().Add(drain)
+ actualRate:=float64(accepted)/time.Since(start).Seconds()
+ drainStart:=time.Now()
+ drainDeadline:=drainStart.Add(drain)
  for {
   var total,active int
   err=db.QueryRowContext(ctx,"SELECT COUNT(*),COALESCE(SUM(state IN ('pending','claimed')),0) FROM cron_triggers WHERE namespace=? AND requested_by=?",job.Namespace,batch).Scan(&total,&active)
@@ -93,21 +100,29 @@ func TestSoak(t *testing.T) {
   if time.Now().After(drainDeadline) {t.Fatalf("drain timeout active=%d",active)}
   time.Sleep(2*time.Second)
  }
- rows,err:=db.QueryContext(ctx,"SELECT t.id,t.state,e.state,e.instance_id,e.started_at,e.finished_at FROM cron_triggers t JOIN cron_executions e ON e.trigger_id=t.id WHERE t.namespace=? AND t.requested_by=?",job.Namespace,batch)
+ t.Logf("SOAK_DRAIN elapsed=%s",time.Since(drainStart))
+ rows,err:=db.QueryContext(ctx,"SELECT t.id,t.state,e.state,e.instance_id,e.started_at,e.finished_at,t.created_at FROM cron_triggers t JOIN cron_executions e ON e.trigger_id=t.id WHERE t.namespace=? AND t.requested_by=?",job.Namespace,batch)
  if err!=nil {t.Fatal(err)}
  defer rows.Close()
- seen:=map[string]bool{};instances:=map[string]int{}
+ seen:=map[string]bool{};instances:=map[string]int{};success,skipped:=0,0
+ waits:=make([]time.Duration,0,accepted); attempts:=make([]time.Duration,0,accepted)
  for rows.Next(){
   var id,ts,es,instance string
-  var started time.Time
+  var started,created time.Time
   var finished sql.NullTime
-  if err=rows.Scan(&id,&ts,&es,&instance,&started,&finished);err!=nil {t.Fatal(err)}
-  if !ids[id] || seen[id] || ts!="completed" || es!="success" || !finished.Valid || finished.Time.Before(started) {t.Fatalf("invalid execution %s %s %s",id,ts,es)}
+  if err=rows.Scan(&id,&ts,&es,&instance,&started,&finished,&created);err!=nil {t.Fatal(err)}
+  if !ids[id] || seen[id] || ts!="completed" || (es!="success" && !(job.Name=="bench_lock" && es=="skipped")) || !finished.Valid || finished.Time.Before(started) {t.Fatalf("invalid execution %s %s %s",id,ts,es)}
+  if started.Before(created) {t.Fatal("negative queue wait")}
+  waits=append(waits,started.Sub(created));attempts=append(attempts,finished.Time.Sub(started))
+  if es=="success" {success++} else {skipped++}
   seen[id]=true;instances[instance]++
  }
  if err=rows.Err();err!=nil {t.Fatal(err)}
  if len(seen)!=accepted || len(instances)!=2 {t.Fatalf("success=%d accepted=%d instances=%v",len(seen),accepted,instances)}
  rows.Close()
  sample()
- t.Logf("SOAK_RESULT accepted=%d success=%d instances=%v",accepted,len(seen),instances)
+ sort.Slice(waits,func(i,j int)bool{return waits[i]<waits[j]});sort.Slice(attempts,func(i,j int)bool{return attempts[i]<attempts[j]})
+ t.Logf("SOAK_LATENCY queue_p99_ms=%.3f attempt_p99_ms=%.3f",float64(waits[(len(waits)*99+99)/100-1])/float64(time.Millisecond),float64(attempts[(len(attempts)*99+99)/100-1])/float64(time.Millisecond))
+ t.Logf("SOAK_RESULT accepted=%d success=%d skipped=%d instances=%v",accepted,success,skipped,instances)
+ if success==0 || actualRate<float64(rate)*0.95 {t.Fatalf("admission or success gate: rate=%.2f target=%d success=%d",actualRate,rate,success)}
 }

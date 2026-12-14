@@ -37,6 +37,7 @@ jobs:
       - run: BENCHMARK_INSTANCES=1 bash scripts/scaling-performance-test.sh
       - run: BENCHMARK_DIAGNOSTICS=1 BENCHMARK_JOBS=10 BENCHMARK_INSTANCES=1 bash scripts/scaling-performance-test.sh
       - run: SOAK_DURATION=30s SOAK_RATE=10 SOAK_SAMPLE_INTERVAL=5s bash scripts/soak-test.sh
+      - run: SOAK_JOB=bench_lock SOAK_DURATION=30s SOAK_RATE=10 SOAK_SAMPLE_INTERVAL=5s bash scripts/soak-test.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:

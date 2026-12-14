@@ -135,8 +135,10 @@ func run() error {
   if req.Method != http.MethodGet { w.WriteHeader(http.StatusMethodNotAllowed); return }
   var mem runtime.MemStats
   runtime.ReadMemStats(&mem)
+  var rss uint64
+  if raw,e:=os.ReadFile("/proc/self/statm");e==nil {var pages uint64; if _,e=fmt.Sscan(string(raw),&pages,&rss);e==nil {rss*=uint64(os.Getpagesize())} else {rss=0}}
   w.Header().Set("Content-Type", "application/json")
-  _ = json.NewEncoder(w).Encode(map[string]interface{}{"instance":instance,"heap_alloc":mem.HeapAlloc,"heap_inuse":mem.HeapInuse,"sys":mem.Sys,"num_gc":mem.NumGC,"goroutines":runtime.NumGoroutine(),"mysql":db.Stats(),"redis":client.PoolStats()})
+  _ = json.NewEncoder(w).Encode(map[string]interface{}{"instance":instance,"rss_bytes":rss,"heap_alloc":mem.HeapAlloc,"heap_inuse":mem.HeapInuse,"sys":mem.Sys,"num_gc":mem.NumGC,"last_gc":mem.LastGC,"next_gc":mem.NextGC,"goroutines":runtime.NumGoroutine(),"mysql":db.Stats(),"redis":client.PoolStats()})
  })
  h = mux
  }
