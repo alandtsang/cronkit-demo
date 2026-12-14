@@ -66,3 +66,18 @@ B/C: 10000 triggers each, producer pool/concurrency 20. All successful.
 |C|2|16|123.44|79.863|331.121|30092|2288.040|14715343|92|
 
 Global counters include benchmark polling and background activity. Rollbacks are not deadlock counts. History grew across runs; hardware unknown. SDK v0.3.0 Enqueue and Claim use exclusive job locks, Claim also exclusive instance lock; causal contribution needs controlled tests. B/C total 80000 distinct tasks (B repeated in C output excluded).
+
+## Experiment D (local archive, 2026-12-14)
+
+All six runs exited 0, restore 0, 50100 successful tasks. Two instances, four workers each, producer pool 20; concurrency 20 except smoke 10. Docker Desktop 4.24.2, Engine 24.0.6, ARM64, 12 CPUs, 8232427520 bytes RAM. Historical A/B/C environment not independently confirmed.
+
+| Run | Jobs | N | Poll ms | Producer TPS | Producer P99 ms | Consumer TPS | Attempt P99 ms |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Smoke |10|100|250|211.82|92.608|109.61|68.206|
+| D1 |1|10000|250|84.85|481.954|119.38|95.318|
+| D1 |10|10000|250|344.47|142.329|139.17|55.707|
+| D1 |100|10000|250|384.10|136.107|137.10|52.725|
+| D2 |1|10000|250|94.17|495.940|120.70|91.187|
+| D2 |1|10000|2000|95.03|401.944|116.45|116.890|
+
+All producer pool wait counts zero. D registers 100 noop jobs even in single-job runs; not directly comparable to A/B/C. Single runs, growing history, no causal estimate of each lock's contribution. Cumulative success count across mixed, isolated, A/B/C/D: 182300; execution-record assertions are not exactly-once guarantees.

@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 set -a; source .env; set +a
 export BENCHMARK_JOBS="${BENCHMARK_JOBS:-1}"
-export BENCHMARK_POLL_MS="${BENCHMARK_POLL_MS:-250}"
+export BENCHMARK_POLL_MS="${BENCHMARK_POLL_MS:-2000}"
 [[ "$BENCHMARK_JOBS" =~ ^(1|10|100)$ ]]
 export BENCHMARK_WORKERS="${BENCHMARK_WORKERS:-4}"
 export BENCHMARK_POOL="${BENCHMARK_POOL:-20}"
@@ -21,6 +21,8 @@ cleanup(){
  local rc=$1
  local restore_rc=0
  trap - EXIT
+ rm -f "$override" || restore_rc=1
+ compose=("${base[@]}")
  if [[ -n "$sampler" ]]; then kill "$sampler" 2>/dev/null || true; wait "$sampler" 2>/dev/null || true; fi
  "${compose[@]}" stop app-1 app-2 || restore_rc=1
  "${compose[@]}" rm -f app-1 app-2 || restore_rc=1
@@ -39,10 +41,10 @@ services:
 YAML
 base=("${compose[@]}")
 compose+=(-f "$override")
-trap 'rc=$?; rm -f "$override"; compose=("${base[@]}"); cleanup "$rc"' EXIT
+trap 'cleanup "$?"' EXIT
 "${base[@]}" stop nginx app-1 app-2
 "${base[@]}" rm -f app-1 app-2
-trap 'rc=$?; rm -f "$override"; compose=("${base[@]}"); cleanup "$rc"' EXIT
+trap 'cleanup "$?"' EXIT
 # Build before timing; keep MySQL and Redis running.
 "${compose[@]}" build app-1
 mysql_query(){
@@ -51,7 +53,7 @@ mysql_query(){
 snapshot(){
  local label=$1
  if [[ "${BENCHMARK_DIAGNOSTICS:-0}" == 1 ]]; then
-  mysql_query "SELECT DIGEST, COUNT_STAR, SUM_TIMER_WAIT, SUM_ROWS_EXAMINED, SUM_LOCK_TIME, DIGEST_TEXT FROM performance_schema.events_statements_summary_by_digest WHERE SCHEMA_NAME='cronkit' AND DIGEST IS NOT NULL" >"$out/$label.digest.tsv" 2>>"$out/diagnostic-errors.log"
+  mysql_query "SELECT CONCAT(COALESCE(SCHEMA_NAME,'<none>'),':',DIGEST), COUNT_STAR, SUM_TIMER_WAIT, SUM_ROWS_EXAMINED, SUM_LOCK_TIME, DIGEST_TEXT FROM performance_schema.events_statements_summary_by_digest WHERE (SCHEMA_NAME='cronkit' OR SCHEMA_NAME IS NULL) AND DIGEST IS NOT NULL" >"$out/$label.digest.tsv" 2>>"$out/diagnostic-errors.log"
   if [[ ! -s "$out/$label.digest.tsv" ]]; then echo "Empty digest snapshot: $label" | tee -a "$out/diagnostic-errors.log" >&2; return 1; fi
  fi
  "${compose[@]}" exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -u root -N -B -e "SHOW GLOBAL STATUS"' >"$out/$label.mysql.tsv"
@@ -73,6 +75,9 @@ sample(){
  done
 }
 sample >"$out/docker-stats.jsonl" 2>&1 & sampler=$!
+if [[ "${BENCHMARK_DIAGNOSTICS:-0}" == 1 ]]; then
+ mysql_query "SELECT NAME, ENABLED, TIMED FROM performance_schema.setup_instruments WHERE NAME LIKE 'statement/%'; SELECT NAME, ENABLED FROM performance_schema.setup_consumers WHERE NAME LIKE '%statement%' OR NAME='statements_digest'" >"$out/instrumentation.tsv" 2>>"$out/diagnostic-errors.log"
+fi
 snapshot producer-before
 CRONKIT_ISOLATED_PRODUCER=1 go test -count=1 -v -timeout=25m ./tests/acceptance -run '^TestIsolatedProducer$' | tee "$out/producer.log"
 snapshot producer-after

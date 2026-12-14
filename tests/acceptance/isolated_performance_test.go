@@ -55,16 +55,21 @@ func TestIsolatedProducer(t *testing.T) {
 	key:=os.Getenv("BENCHMARK_BATCH")
 	if key=="" {t.Fatal("missing batch")}
 	before:=db.Stats()
+	enqueueDurations:=make([]time.Duration,n)
 	t.Logf("PRODUCER max_open=%d", before.MaxOpenConnections)
 	samples,wall:=perfBurst(n,c,func(i int)(string,error){
 		job:=jobs[i%jobCount]
 		k,e:=store.ManualDedupKey(job,fmt.Sprintf("%s-%d",key,i));if e!=nil{return "",e}
 		var id [16]byte
 		if _,e=rand.Read(id[:]);e!=nil{return "",e}
+		started:=time.Now()
 		tr,e:=s.Enqueue(ctx,store.Trigger{ID:hex.EncodeToString(id[:]),Job:job,Type:store.Manual,DedupKey:k,ConfigVersion:versions[i%jobCount],RequestedBy:key})
+		enqueueDurations[i]=time.Since(started)
 		return tr.ID,e
 	})
 	perfReport(t,"store_enqueue_only",samples,wall)
+	sort.Slice(enqueueDurations,func(i,j int)bool{return enqueueDurations[i]<enqueueDurations[j]})
+	t.Logf("STORE operation=Enqueue calls=%d p50=%s p99=%s",n,enqueueDurations[(n*50+99)/100-1],enqueueDurations[(n*99+99)/100-1])
 	ids:=map[string]bool{}
 	for _,v:=range samples {if v.id==""||ids[v.id]{t.Fatal("invalid trigger ID")};ids[v.id]=true}
 	var total,pending int
@@ -79,14 +84,20 @@ func TestIsolatedConsumer(t *testing.T) {
 	n:=perfInt(t,"QUEUE_REQUESTS",100,10000)
 	key:=os.Getenv("BENCHMARK_BATCH")
 	if key=="" {t.Fatal("missing batch")}
+	pollInterval:=time.Duration(perfInt(t,"BENCHMARK_POLL_MS",2000,10000))*time.Millisecond
+	var pollCalls int
+	var pollTime time.Duration
 	for {
 		var total,active int
+		started:=time.Now()
 		err:=db.QueryRowContext(ctx,"SELECT COUNT(*),COALESCE(SUM(state IN ('pending','claimed')),0) FROM cron_triggers WHERE namespace='cronkit-benchmark' AND requested_by=?",key).Scan(&total,&active)
+		pollCalls++;pollTime+=time.Since(started)
 		if err!=nil {t.Fatal(err)}
 		if total!=n {t.Fatalf("expected %d triggers got %d",n,total)}
 		if active==0 {break}
-		select{case <-ctx.Done():t.Fatal("drain timeout");case <-time.After(time.Duration(perfInt(t,"BENCHMARK_POLL_MS",250,10000))*time.Millisecond):}
+		select{case <-ctx.Done():t.Fatal("drain timeout");case <-time.After(pollInterval):}
 	}
+	t.Logf("OBSERVER poll_calls=%d cumulative_time=%s",pollCalls,pollTime)
 	rows,err:=db.QueryContext(ctx,"SELECT t.id,t.job_name,t.state,e.state,e.started_at,e.finished_at,e.instance_id FROM cron_triggers t JOIN cron_executions e ON e.trigger_id=t.id WHERE t.namespace='cronkit-benchmark' AND t.requested_by=?",key)
 	if err!=nil {t.Fatal(err)}
 	defer rows.Close()
