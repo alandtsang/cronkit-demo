@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 set -a; source .env; set +a
 compose=(docker compose -p cronkit-soak -f compose.yaml -f compose.soak.yaml)
-out="soak-results/history-$(date -u +%Y%m%dT%H%M%SZ)-$$"
+out="$(pwd)/soak-results/history-$(date -u +%Y%m%dT%H%M%SZ)-$$"
 mkdir -p "$out"
 cleanup(){
  local rc=$?
