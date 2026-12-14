@@ -16,7 +16,9 @@ cleanup(){
  exit "$rc"
 }
 trap cleanup EXIT
-"${compose[@]}" up -d --build --wait app-1 app-2
+build_flag=--build
+if [[ "${CI_REUSE_IMAGE:-0}" == 1 ]]; then build_flag=--no-build; fi
+"${compose[@]}" up -d "$build_flag" --wait app-1 app-2
 export SOAK_DSN="demo:${MYSQL_PASSWORD}@tcp(127.0.0.1:23306)/cronkit?parseTime=true&loc=UTC"
 export CRONKIT_SOAK=1
 (

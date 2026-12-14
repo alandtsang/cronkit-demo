@@ -46,7 +46,7 @@ trap 'cleanup "$?"' EXIT
 "${base[@]}" rm -f app-1 app-2
 trap 'cleanup "$?"' EXIT
 # Build before timing; keep MySQL and Redis running.
-"${compose[@]}" build app-1
+if [[ "${CI_REUSE_IMAGE:-0}" != 1 ]]; then "${compose[@]}" build app-1; fi
 mysql_query(){
  "${compose[@]}" exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -u root -N -B -e "$1"' sh "$1"
 }
