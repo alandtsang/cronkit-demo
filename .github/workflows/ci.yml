@@ -12,6 +12,7 @@ jobs:
           go-version: '1.25.x'
           cache: false
       - run: go mod tidy
+      - run: bash scripts/scaling-failure-test.sh
       - run: go vet ./...
       - run: go test -race ./...
       - run: go build ./cmd/demo
@@ -24,5 +25,21 @@ jobs:
       - run: bash scripts/fault-acceptance-test.sh
       - run: bash scripts/fault-storage-test.sh
       - run: bash scripts/fault-cluster-test.sh
+      - run: bash scripts/performance-test.sh
+      - run: docker compose -f compose.yaml -f compose.acceptance.yaml -f compose.performance.yaml up -d --build --wait
+      - run: bash scripts/queue-performance-test.sh
+      - run: |
+          for job in bench_fast bench_medium bench_lock; do
+            QUEUE_JOB=$job QUEUE_REQUESTS=100 QUEUE_CONCURRENCY=10 bash scripts/queue-performance-test.sh || exit 1
+          done
+      - run: bash scripts/isolated-performance-test.sh
+      - run: bash scripts/scheduler-performance-test.sh
+      - run: BENCHMARK_INSTANCES=1 bash scripts/scaling-performance-test.sh
+      - run: BENCHMARK_DIAGNOSTICS=1 BENCHMARK_JOBS=10 BENCHMARK_INSTANCES=1 bash scripts/scaling-performance-test.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: scaling-diagnostics
+          path: benchmark-results/
       - if: always()
-        run: docker compose -f compose.yaml -f compose.acceptance.yaml logs && docker compose -f compose.yaml -f compose.acceptance.yaml down -v
+        run: docker compose -f compose.yaml -f compose.acceptance.yaml -f compose.performance.yaml logs && docker compose -f compose.yaml -f compose.acceptance.yaml -f compose.performance.yaml down -v
