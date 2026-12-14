@@ -1,5 +1,6 @@
 x-app: &app
   build: .
+  image: ${DEMO_IMAGE:-cronkit-demo-app}
   restart: unless-stopped
   stop_grace_period: 45s
   environment: &env
@@ -38,6 +39,7 @@ services:
       retries: 20
   migrate:
     build: .
+    image: ${DEMO_IMAGE:-cronkit-demo-app}
     command: [migrate]
     environment:
       MYSQL_DSN: "demo:${MYSQL_PASSWORD:?required}@tcp(mysql:3306)/cronkit?parseTime=true&loc=UTC"
