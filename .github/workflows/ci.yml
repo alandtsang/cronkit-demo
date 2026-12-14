@@ -46,7 +46,8 @@ jobs:
           cache-dependency-path: go.sum
       - run: go mod tidy && git diff --exit-code -- go.mod go.sum
       - run: bash scripts/scaling-failure-test.sh
-      - run: find scripts -name '*.sh' -exec bash -n {} \\;
+      - run: |
+          find scripts -name '*.sh' -type f -print0 | xargs -0 -r -n 1 bash -n
       - run: python3 -m compileall -q scripts
       - run: go vet ./...
       - run: go test -race ./...
