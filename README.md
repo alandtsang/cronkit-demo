@@ -1,6 +1,6 @@
 # CronKit Demo
 
-独立参考应用，依赖已发布的 [CronKit v0.3.0](https://github.com/alandtsang/cronkit/releases/tag/v0.3.0)，不使用 replace，不需要 Node.js。双 Go 实例共享 MySQL 和 Redis，Nginx 仅绑定本机端口。业务任务为模拟任务。
+独立参考应用，v0.2.0 发布候选依赖已发布的 [CronKit v0.4.0](https://github.com/alandtsang/cronkit/releases/tag/v0.4.0)，不使用 replace，不需要 Node.js。双 Go 实例共享 MySQL 和 Redis，Nginx 仅绑定本机端口。业务任务为模拟任务。
 
 ## 快速启动
 
@@ -24,7 +24,7 @@ go test -race ./...
 go build ./cmd/demo
 ```
 
-首次 tidy 生成 go.sum。已提交由 GitHub Actions `go mod tidy` 生成的 go.sum；如本地执行 tidy 产生 go.mod 或 go.sum 的变更，请一并提交。项目已通过 GitHub Actions 的 Go 编译、竞态测试及容器 Smoke Test；生产场景仍需独立验收。Dockerfile 在构建时下载依赖并 tidy。
+`go.mod` 和 `go.sum` 固定 SDK 正式版本及模块校验值；CI 要求 `go mod tidy` 不产生差异。Dockerfile 在构建时下载依赖并 tidy。v0.2.0 候选版本需要独立功能验收，详见 [发布准备](docs/release-v0.2.0.md)；生产场景仍需独立验收。
 
 ## 项目定位与架构
 
@@ -60,7 +60,7 @@ Smoke 需要 curl、Python 3、Bash，假定初始任务配置未修改。故障
 | 性能 | [Performance](docs/performance.md) |
 | 稳定性 | [Stability](docs/stability-acceptance.md) |
 
-[验收总报告](docs/acceptance-summary.md) · [SDK 优化路线](docs/sdk-v0.4-backlog.md) · [CHANGELOG](CHANGELOG.md) · [Release notes](docs/release-v0.1.0.md)
+[验收总报告](docs/acceptance-summary.md) · [SDK 优化路线](docs/sdk-v0.4-backlog.md) · [CHANGELOG](CHANGELOG.md) · [v0.2.0 发布准备](docs/release-v0.2.0.md) · [v0.1.0 历史发布准备](docs/release-v0.1.0.md)
 
 ## 停止
 

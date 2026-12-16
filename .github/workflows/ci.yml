@@ -24,6 +24,10 @@ jobs:
           EVENT: ${{ github.event_name }}
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
           HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+          PR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          PR_BASE_REPO: ${{ github.event.pull_request.base.repo.full_name }}
+          PR_HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          PR_BASE_REF: ${{ github.event.pull_request.base.ref }}
         run: python3 scripts/ci/classify.py
   docs:
     needs: classify
@@ -52,6 +56,16 @@ jobs:
       - run: go vet ./...
       - run: go test -race ./...
       - run: go build ./cmd/demo
+      - name: Verify released SDK pin and host binary
+        if: needs.classify.outputs.level == 'release'
+        run: |
+          set -euo pipefail
+          test "$(git ls-remote https://github.com/alandtsang/cronkit.git refs/tags/v0.4.0 | cut -f1)" = 06701d416ad81aab2c388a33cd6a80b4f3306567
+          go mod verify
+          go list -m -json github.com/alandtsang/cronkit | jq -e '.Version == "v0.4.0" and .Replace == null'
+          go mod download -json github.com/alandtsang/cronkit@v0.4.0 | jq -e '.Sum == "h1:ZDRJ43Ji9vLa0FI5IDnumi//EPer1GTHLXKFx6yxO5U=" and .GoModSum == "h1:OqbrFzNP3tJXlLtCwPREo+vAL1d3RZpt079FqCM4MEg="'
+          go version -m ./demo | tee "$RUNNER_TEMP/demo-build.txt"
+          awk '$1=="dep" && $2=="github.com/alandtsang/cronkit" && $3=="v0.4.0" && $4=="h1:ZDRJ43Ji9vLa0FI5IDnumi//EPer1GTHLXKFx6yxO5U=" {found=1} END {exit !found}' "$RUNNER_TEMP/demo-build.txt"
   functional:
     needs: classify
     if: needs.classify.outputs.level != 'docs'
@@ -75,6 +89,15 @@ jobs:
           tags: cronkit-demo-ci:local
           cache-from: type=gha,scope=demo-${{ github.job }}
           cache-to: type=gha,mode=max,scope=demo-${{ github.job }}
+      - name: Verify released SDK in container binary
+        if: needs.classify.outputs.level == 'release'
+        run: |
+          set -euo pipefail
+          cid=$(docker create "$DEMO_IMAGE")
+          trap 'docker rm "$cid" >/dev/null' EXIT
+          docker cp "$cid:/usr/local/bin/demo" "$RUNNER_TEMP/demo-image"
+          go version -m "$RUNNER_TEMP/demo-image" | tee "$RUNNER_TEMP/demo-image-build.txt"
+          awk '$1=="dep" && $2=="github.com/alandtsang/cronkit" && $3=="v0.4.0" && $4=="h1:ZDRJ43Ji9vLa0FI5IDnumi//EPer1GTHLXKFx6yxO5U=" {found=1} END {exit !found}' "$RUNNER_TEMP/demo-image-build.txt"
       - run: cp .env.example .env
       - run: docker compose -f compose.yaml -f compose.acceptance.yaml up -d --no-build
       - run: bash scripts/smoke-test.sh
@@ -85,7 +108,7 @@ jobs:
           docker compose -f compose.yaml -f compose.acceptance.yaml down -v
   distributed:
     needs: classify
-    if: needs.classify.outputs.level == 'full'
+    if: needs.classify.outputs.level == 'full' || needs.classify.outputs.level == 'release'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
@@ -117,7 +140,7 @@ jobs:
           docker compose -f compose.yaml -f compose.acceptance.yaml down -v
   fault:
     needs: classify
-    if: needs.classify.outputs.level == 'full'
+    if: needs.classify.outputs.level == 'full' || needs.classify.outputs.level == 'release'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
@@ -234,20 +257,7 @@ jobs:
     needs: [classify, docs, quality, functional, distributed, fault, performance, stability]
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
       - env:
           RESULTS: ${{ toJSON(needs) }}
-        run: |
-          python3 - <<'PY'
-          import json, os
-          n = json.loads(os.environ["RESULTS"])
-          level = n["classify"]["outputs"].get("level")
-          assert level in ("docs", "quick", "full"), n
-          required = {"classify", "docs"}
-          if level != "docs":
-              required.update(("quality", "functional"))
-          if level == "full":
-              required.update(("distributed", "fault", "performance", "stability"))
-          for name, job in n.items():
-              expected = "success" if name in required else "skipped"
-              assert job["result"] == expected, (name, job, expected)
-          PY
+        run: python3 scripts/ci/classify.py --verify-gate

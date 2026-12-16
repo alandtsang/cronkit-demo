@@ -1,6 +1,14 @@
 # Changelog
 
-## v0.1.0 (planned)
+## Unreleased — v0.2.0 candidate
+
+- Upgrade CronKit SDK from published v0.3.0 to published v0.4.0, with pinned module checksums and no replace directive.
+- Adopt SDK MySQL Enqueue/Claim lock contention improvements and bounded transaction/scheduler-clock reliability fixes; optional operation telemetry remains disabled by default, with no newly enabled integration.
+- Retain application handlers, authenticated management API, embedded UI, dual-instance Compose topology and existing acceptance harnesses without source changes.
+- Carry forward historical D1 and SDK transaction/clock/provider evidence within its measured scope; validate the exact released dependency with a compact container functional acceptance, not a fresh large performance campaign.
+- Known SDK residual risks remain: cooperative cancellation, bounded clock acceptance, business idempotency/fencing and accepted historical observer overhead. See [release preparation](docs/release-v0.2.0.md).
+
+## v0.1.0
 
 - Independent Go reference application pinned to CronKit v0.3.0, with embedded management UI.
 - Docker Compose deployment with two workers, MySQL, Redis and Nginx.
@@ -8,4 +16,4 @@
 - Opt-in benchmark and soak modes, resource sampling, history regression and summary reports.
 - Documentation of measured baselines, known limitations and SDK optimization candidates.
 
-Initial release; not yet tagged. No production SLA or exactly-once guarantee.
+Initial [published release](https://github.com/alandtsang/cronkit-demo/releases/tag/v0.1.0). No production SLA or exactly-once guarantee.

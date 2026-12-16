@@ -1,5 +1,5 @@
-github.com/alandtsang/cronkit v0.3.0 h1:x4Nn0uSpJ/IHWRucG+r+JsKUWqPPTLvW3Wh3G1tPUuQ=
-github.com/alandtsang/cronkit v0.3.0/go.mod h1:OqbrFzNP3tJXlLtCwPREo+vAL1d3RZpt079FqCM4MEg=
+github.com/alandtsang/cronkit v0.4.0 h1:ZDRJ43Ji9vLa0FI5IDnumi//EPer1GTHLXKFx6yxO5U=
+github.com/alandtsang/cronkit v0.4.0/go.mod h1:OqbrFzNP3tJXlLtCwPREo+vAL1d3RZpt079FqCM4MEg=
 github.com/bsm/ginkgo/v2 v2.12.0 h1:Ny8MWAHyOepLGlLKYmXG4IEkioBysk6GpaRTLC8zwWs=
 github.com/bsm/gomega v1.27.10 h1:yeMWxP2pV2fG3FgAODIY8EiRE3dy0aeFYt4l7wh6yKA=
 github.com/cespare/xxhash/v2 v2.2.0 h1:DC2CZ1Ep5Y4k3ZQ899DldepgrayRUGE6BBZ/cd9Cj44=
