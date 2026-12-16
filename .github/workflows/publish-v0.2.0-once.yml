@@ -1,0 +1,188 @@
+name: Demo v0.2.0 one-time publication and tagged Docker verification
+on:
+  push:
+    branches: [release/publish-v0.2.0]
+    paths: ['.github/workflows/publish-v0.2.0-once.yml']
+permissions: {}
+concurrency:
+  group: cronkit-demo-v0.2.0-publication
+  cancel-in-progress: false
+env:
+  REPO: alandtsang/cronkit-demo
+  TAG: v0.2.0
+  FINAL_SHA: a134a4bee2c58178dbb8132698996169729ce405
+  MERGE_SHA: d8f79ee3f758ef3725e78ec14037220f74a095db
+  SDK_SHA: 06701d416ad81aab2c388a33cd6a80b4f3306567
+  SDK_SUM: h1:ZDRJ43Ji9vLa0FI5IDnumi//EPer1GTHLXKFx6yxO5U=
+  SDK_GOMOD_SUM: h1:OqbrFzNP3tJXlLtCwPREo+vAL1d3RZpt079FqCM4MEg=
+jobs:
+  publish:
+    if: github.repository == 'alandtsang/cronkit-demo' && github.ref == 'refs/heads/release/publish-v0.2.0'
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Verify exact main, prior approved merge, and both CI gates
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$REPO/git/ref/heads/main" --jq '.object.sha')" = "$FINAL_SHA"
+          gh api "repos/$REPO/git/commits/$FINAL_SHA" | jq -e --arg base "$MERGE_SHA" '.parents | length == 1 and .[0].sha == $base'
+          gh api "repos/$REPO/compare/$MERGE_SHA...$FINAL_SHA" | jq -e '.ahead_by == 1 and .behind_by == 0 and .total_commits == 1 and ([.files[].filename] | sort) == ["CHANGELOG.md","README.md","docs/release-v0.2.0.md"] and all(.files[]; .status == "modified")'
+          test "$(gh api "repos/$REPO/contents/go.mod?ref=$FINAL_SHA" --jq '.sha')" = 0e8a57bc8f560dbe5aa3a774554cc0d8dbd151e1
+          test "$(gh api "repos/$REPO/contents/go.sum?ref=$FINAL_SHA" --jq '.sha')" = cca9343a56094210b551b59f1d8d1d8f04db1e
+          test "$(git ls-remote https://github.com/alandtsang/cronkit.git refs/tags/v0.4.0 | cut -f1)" = "$SDK_SHA"
+          verify_run() {
+            local run="$1" sha="$2" mode="$3"
+            gh api "repos/$REPO/actions/runs/$run" | jq -e --arg sha "$sha" '.name == "Demo" and .head_sha == $sha and .head_branch == "main" and .event == "push" and .status == "completed" and .conclusion == "success"'
+            gh api "repos/$REPO/actions/runs/$run/jobs?per_page=100" | jq -e --arg mode "$mode" '
+              (if $mode=="release" then ["classify","docs","quality","functional","distributed","fault","ci-gate"] else ["classify","docs","ci-gate"] end) as $required
+              | (.jobs | length == 9) and ([.jobs[].name] | sort) == (["classify","docs","quality","functional","distributed","fault","performance","stability","ci-gate"]|sort)
+              and all(.jobs[]; . as $j | .status == "completed" and .conclusion == (if ($required|index($j.name)) != null then "success" else "skipped" end))
+            '
+            gh api "repos/$REPO/actions/runs/$run/jobs?per_page=100" --jq '.jobs[] | [.name,.conclusion] | @tsv'
+          }
+          verify_run 49758812622 "$MERGE_SHA" release
+          verify_run 49764662934 "$FINAL_SHA" docs
+      - name: Create annotated tag and stable release on the exact commit
+        shell: bash
+        run: |
+          set -euo pipefail
+          check_absent() {
+            local path="$1"
+            if gh api "$path" > "$RUNNER_TEMP/existing.json" 2> "$RUNNER_TEMP/api-error.txt"; then
+              echo "Refusing to overwrite resource: $path"; exit 1
+            fi
+            cat "$RUNNER_TEMP/api-error.txt"
+            grep -q 'HTTP 404' "$RUNNER_TEMP/api-error.txt"
+          }
+          check_absent "repos/$REPO/git/ref/tags/$TAG"
+          check_absent "repos/$REPO/releases/tags/$TAG"
+          cat > "$RUNNER_TEMP/release-notes.md" <<'NOTES'
+          CronKit Demo v0.2.0 is the independent integration reference and acceptance environment for [CronKit SDK v0.4.0](https://github.com/alandtsang/cronkit/releases/tag/v0.4.0).
+
+          ## Highlights
+
+          - Upgrade the SDK from v0.3.0 to the published v0.4.0 Go module; pinned checksums, no replace or pseudo-version.
+          - Inherit SDK MySQL Enqueue/Claim lock-contention improvements and targeted transaction and scheduler-clock reliability fixes. Optional operation telemetry remains disabled by default.
+          - Retain application handlers, embedded management UI, authenticated API, dual-instance MySQL/Redis/Nginx Docker Compose topology, migration behavior and acceptance harnesses.
+
+          ## Validation
+
+          - [PR9 release CI](https://github.com/alandtsang/cronkit-demo/actions/runs/49752411913) and [merged main CI](https://github.com/alandtsang/cronkit-demo/actions/runs/49758812622): seven required jobs passed (classify, docs, quality, functional, distributed, fault, ci-gate); performance and stability intentionally skipped.
+          - [Final metadata CI](https://github.com/alandtsang/cronkit-demo/actions/runs/49764662934): normal docs mode passed (3/3 required jobs), 20 classifier regressions passed. Only README, CHANGELOG and the sign-off report differ from the tested merge tree.
+          - Host and container dependency pin, smoke, functional, distributed and fault recovery evidence verified. Large performance and stability experiments are not repeated. Historical D1 and SDK measurements remain workload- and commit-specific, not production throughput guarantees.
+          - R01 optimization deferred; R02 bounded clock acceptance; R03 cooperative cancellation, business idempotency/fencing and unknown-outcome contract; PR43 historical telemetry overhead risk accepted and optimization deferred.
+          - Local reference app only; no production SLA, exactly-once, arbitrary clock/failover, or live mixed-version rollback guarantee.
+
+          ## Quick start
+
+          ~~~sh
+          git clone --branch v0.2.0 https://github.com/alandtsang/cronkit-demo.git
+          cd cronkit-demo
+          cp .env.example .env
+          # Change local demonstration passwords as described in README.md.
+          docker compose up -d --build
+          ~~~
+
+          Open http://localhost:8080/cron/ after services are ready. Keep it local; production requires independent security and deployment validation.
+
+          - [README](https://github.com/alandtsang/cronkit-demo/blob/v0.2.0/README.md)
+          - [CHANGELOG](https://github.com/alandtsang/cronkit-demo/blob/v0.2.0/CHANGELOG.md)
+          - [Release sign-off and upgrade/rollback guidance](https://github.com/alandtsang/cronkit-demo/blob/v0.2.0/docs/release-v0.2.0.md)
+          - [Known limitations](https://github.com/alandtsang/cronkit-demo/blob/v0.2.0/docs/known-limitations.md)
+          - [Full changelog](https://github.com/alandtsang/cronkit-demo/compare/v0.1.0...v0.2.0)
+
+          Source release only; no container registry image is published.
+          NOTES
+          printf '\n**Tagged release commit:** [%s](https://github.com/%s/commit/%s).\n\n**Publication and official tag verification:** https://github.com/%s/actions/runs/%s\n' "$FINAL_SHA" "$REPO" "$FINAL_SHA" "$REPO" "$GITHUB_RUN_ID" >> "$RUNNER_TEMP/release-notes.md"
+          test "$(gh api "repos/$REPO/git/ref/heads/main" --jq '.object.sha')" = "$FINAL_SHA"
+          # Preserve the prior Demo release's annotated tag form. This is an unsigned
+          # release annotation issued by the native Actions bot, not an owner signature.
+          annotation=$(jq -n --arg tag "$TAG" --arg sha "$FINAL_SHA" --arg date "$(date -u +%Y-%m-%dT%H:%M:%SZ)" '{tag:$tag,message:"CronKit Demo v0.2.0",object:$sha,type:"commit",tagger:{name:"github-actions[bot]",email:"41898282+github-actions[bot]@users.noreply.github.com",date:$date}}' |
+            gh api --method POST "repos/$REPO/git/tags" --input - --jq '.sha')
+          test -n "$annotation"
+          test "$(gh api "repos/$REPO/git/ref/heads/main" --jq '.object.sha')" = "$FINAL_SHA"
+          gh api --method POST "repos/$REPO/git/refs" -f ref="refs/tags/$TAG" -f sha="$annotation" --jq '{ref,object}'
+          test "$(gh api "repos/$REPO/git/ref/tags/$TAG" --jq '.object.type')" = tag
+          test "$(gh api "repos/$REPO/git/ref/tags/$TAG" --jq '.object.sha')" = "$annotation"
+          test "$(gh api "repos/$REPO/git/tags/$annotation" --jq '.object.sha')" = "$FINAL_SHA"
+          gh release create "$TAG" --repo "$REPO" --verify-tag --title "CronKit Demo v0.2.0 — CronKit SDK v0.4.0" --notes-file "$RUNNER_TEMP/release-notes.md" --latest
+          gh api "repos/$REPO/releases/tags/$TAG" | jq -e --arg tag "$TAG" '.tag_name == $tag and .draft == false and .prerelease == false and .published_at != null'
+          test "$(gh api "repos/$REPO/releases/latest" --jq '.tag_name')" = "$TAG"
+          echo "Published $TAG at $FINAL_SHA (annotated tag $annotation)"
+  tagged-build:
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      contents: read
+    env:
+      GOPROXY: https://proxy.golang.org
+      GOSUMDB: sum.golang.org
+      GOPRIVATE: ''
+      GONOSUMDB: ''
+      GONOPROXY: ''
+      DEMO_IMAGE: cronkit-demo-v020:verify
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/v0.2.0
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.x'
+          cache: false
+      - name: Verify exact tag and released SDK from fresh dependency cache
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$FINAL_SHA"
+          test "$(git cat-file -t refs/tags/v0.2.0)" = tag
+          test "$(git rev-parse refs/tags/v0.2.0^{commit})" = "$FINAL_SHA"
+          git status --porcelain | tee "$RUNNER_TEMP/source-status.txt"
+          test ! -s "$RUNNER_TEMP/source-status.txt"
+          test "$(git rev-parse HEAD:go.mod)" = 0e8a57bc8f560dbe5aa3a774554cc0d8dbd151e1
+          test "$(git rev-parse HEAD:go.sum)" = cca9343a56094210b551b59f1d8d1d8d8f04db1e
+          export GOMODCACHE="$RUNNER_TEMP/demo-v020-module-cache" GOCACHE="$RUNNER_TEMP/demo-v020-build-cache"
+          go version
+          go mod download
+          go mod verify
+          go list -m -json github.com/alandtsang/cronkit | jq -e '.Version == "v0.4.0" and .Replace == null'
+          go mod download -json github.com/alandtsang/cronkit@v0.4.0 | tee "$RUNNER_TEMP/sdk-module.json" | jq -e --arg sum "$SDK_SUM" --arg mod "$SDK_GOMOD_SUM" '.Sum == $sum and .GoModSum == $mod'
+          go mod tidy
+          git diff --exit-code -- go.mod go.sum
+          go build -o "$RUNNER_TEMP/demo-host" ./cmd/demo
+          go version -m "$RUNNER_TEMP/demo-host" | tee "$RUNNER_TEMP/demo-host-build.txt"
+          awk -v sum="$SDK_SUM" '$1=="dep" && $2=="github.com/alandtsang/cronkit" && $3=="v0.4.0" && $4==sum {found=1} END {exit !found}' "$RUNNER_TEMP/demo-host-build.txt"
+      - name: Fresh Docker source build and binary inspection
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker build --no-cache --tag "$DEMO_IMAGE" .
+          cid=$(docker create "$DEMO_IMAGE")
+          trap 'docker rm "$cid" >/dev/null' EXIT
+          docker cp "$cid:/usr/local/bin/demo" "$RUNNER_TEMP/demo-image"
+          go version -m "$RUNNER_TEMP/demo-image" | tee "$RUNNER_TEMP/demo-image-build.txt"
+          awk -v sum="$SDK_SUM" '$1=="dep" && $2=="github.com/alandtsang/cronkit" && $3=="v0.4.0" && $4==sum {found=1} END {exit !found}' "$RUNNER_TEMP/demo-image-build.txt"
+          docker image inspect "$DEMO_IMAGE" --format '{{.Id}}'
+      - name: Disposable dual-instance compact smoke
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp .env.example .env
+          docker compose -f compose.yaml -f compose.acceptance.yaml up -d --no-build
+          bash scripts/smoke-test.sh
+          echo "Official tag $TAG verified: SDK dependency, host binary, fresh Docker build, and dual-instance smoke PASS"
+      - name: Cleanup disposable stack
+        if: always()
+        shell: bash
+        run: |
+          if test -f .env; then
+            docker compose -f compose.yaml -f compose.acceptance.yaml down -v
+          fi
