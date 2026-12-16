@@ -33,9 +33,15 @@ jobs:
           test "$(gh api "repos/$REPO/git/ref/heads/main" --jq '.object.sha')" = "$FINAL_SHA"
           gh api "repos/$REPO/git/commits/$FINAL_SHA" | jq -e --arg base "$MERGE_SHA" '.parents | length == 1 and .[0].sha == $base'
           gh api "repos/$REPO/compare/$MERGE_SHA...$FINAL_SHA" | jq -e '.ahead_by == 1 and .behind_by == 0 and .total_commits == 1 and ([.files[].filename] | sort) == ["CHANGELOG.md","README.md","docs/release-v0.2.0.md"] and all(.files[]; .status == "modified")'
-          test "$(gh api "repos/$REPO/contents/go.mod?ref=$FINAL_SHA" --jq '.sha')" = 0e8a57bc8f560dbe5aa3a774554cc0d8dbd151e1
-          test "$(gh api "repos/$REPO/contents/go.sum?ref=$FINAL_SHA" --jq '.sha')" = cca9343a56094210b551b59f1d8d1d8f04db1e
-          test "$(git ls-remote https://github.com/alandtsang/cronkit.git refs/tags/v0.4.0 | cut -f1)" = "$SDK_SHA"
+          final_tree=$(gh api "repos/$REPO/git/commits/$FINAL_SHA" --jq '.tree.sha')
+          echo "Final tree: $final_tree"
+          test "$final_tree" = 9c2e753349499df36fc16823d26a65de95dcd2ff
+          gh api "repos/$REPO/git/trees/$final_tree" > "$RUNNER_TEMP/final-tree.json"
+          jq '.tree[] | select(.path=="go.mod" or .path=="go.sum") | {path,mode,type,sha}' "$RUNNER_TEMP/final-tree.json"
+          jq -e 'any(.tree[]; .path=="go.mod" and .mode=="100644" and .type=="blob" and .sha=="0e8a57bc8f560dbe5aa3a774554cc0d8dbd151e1") and any(.tree[]; .path=="go.sum" and .mode=="100644" and .type=="blob" and .sha=="cca9343a56094210b551b59f1d8d1d8d8f04db1e")' "$RUNNER_TEMP/final-tree.json"
+          sdk_tag=$(git ls-remote https://github.com/alandtsang/cronkit.git refs/tags/v0.4.0 | cut -f1)
+          echo "SDK tag: $sdk_tag"
+          test "$sdk_tag" = "$SDK_SHA"
           verify_run() {
             local run="$1" sha="$2" mode="$3"
             gh api "repos/$REPO/actions/runs/$run" | jq -e --arg sha "$sha" '.name == "Demo" and .head_sha == $sha and .head_branch == "main" and .event == "push" and .status == "completed" and .conclusion == "success"'
