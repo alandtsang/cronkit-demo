@@ -1,8 +1,15 @@
 # CronKit Demo
 
-独立参考应用，v0.2.0 发布候选依赖已发布的 [CronKit v0.4.0](https://github.com/alandtsang/cronkit/releases/tag/v0.4.0)，不使用 replace，不需要 Node.js。双 Go 实例共享 MySQL 和 Redis，Nginx 仅绑定本机端口。业务任务为模拟任务。
+独立参考应用，v0.2.0 依赖已发布的 [CronKit v0.4.0](https://github.com/alandtsang/cronkit/releases/tag/v0.4.0)，不使用 replace，不需要 Node.js。双 Go 实例共享 MySQL 和 Redis，Nginx 仅绑定本机端口。业务任务为模拟任务。
 
 ## 快速启动
+
+正式版本：[CronKit Demo v0.2.0](https://github.com/alandtsang/cronkit-demo/releases/tag/v0.2.0)。从指定版本构建：
+
+```sh
+git clone --branch v0.2.0 https://github.com/alandtsang/cronkit-demo.git
+cd cronkit-demo
+```
 
 需要 Docker Engine / Docker Desktop 与 Compose v2。首次构建需要访问 Go module proxy 和镜像仓库。
 
@@ -24,7 +31,7 @@ go test -race ./...
 go build ./cmd/demo
 ```
 
-`go.mod` 和 `go.sum` 固定 SDK 正式版本及模块校验值；CI 要求 `go mod tidy` 不产生差异。Dockerfile 在构建时下载依赖并 tidy。v0.2.0 候选版本需要独立功能验收，详见 [发布准备](docs/release-v0.2.0.md)；生产场景仍需独立验收。
+`go.mod` 和 `go.sum` 固定 SDK 正式版本及模块校验值；CI 要求 `go mod tidy` 不产生差异。Dockerfile 在构建时下载依赖并 tidy。v0.2.0 已通过独立功能、分布式及故障恢复验收，详见 [发布签核](docs/release-v0.2.0.md)；生产场景仍需独立验收。
 
 ## 项目定位与架构
 
@@ -60,7 +67,7 @@ Smoke 需要 curl、Python 3、Bash，假定初始任务配置未修改。故障
 | 性能 | [Performance](docs/performance.md) |
 | 稳定性 | [Stability](docs/stability-acceptance.md) |
 
-[验收总报告](docs/acceptance-summary.md) · [SDK 优化路线](docs/sdk-v0.4-backlog.md) · [CHANGELOG](CHANGELOG.md) · [v0.2.0 发布准备](docs/release-v0.2.0.md) · [v0.1.0 历史发布准备](docs/release-v0.1.0.md)
+[验收总报告](docs/acceptance-summary.md) · [SDK 优化路线](docs/sdk-v0.4-backlog.md) · [CHANGELOG](CHANGELOG.md) · [v0.2.0 发布签核](docs/release-v0.2.0.md) · [v0.1.0 历史发布准备](docs/release-v0.1.0.md)
 
 ## 停止
 

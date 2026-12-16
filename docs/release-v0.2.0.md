@@ -1,4 +1,27 @@
-# CronKit Demo v0.2.0 — release preparation (2026-12-16)
+# CronKit Demo v0.2.0 — release sign-off (2026-12-16)
+
+**Owner publication authorization received; release metadata finalized.** The final release and tagged commit are tracked by the [v0.2.0 GitHub Release](https://github.com/alandtsang/cronkit-demo/releases/tag/v0.2.0). Publication and post-tag build verification are separate recorded actions; this document does not claim their completion in advance.
+
+## Final release decision
+
+| Gate | Decision and evidence |
+| --- | --- |
+| DR01–DR05 | PASS — stable SDK pin and compact candidate CI [49738208753](https://github.com/alandtsang/cronkit-demo/actions/runs/49738208753). |
+| DR06 | PASS — owner-approved [PR #9](https://github.com/alandtsang/cronkit-demo/pull/9) merged via Merge Commit after [PR CI](https://github.com/alandtsang/cronkit-demo/actions/runs/49752411913). Final main [CI 49758812622](https://github.com/alandtsang/cronkit-demo/actions/runs/49758812622) passed on the exact merge commit. |
+| DR07 | GO for publication on owner authorization 2026-12-16; finalization is documentation-only, must pass ordinary docs CI before Tag/Release creation. Confirm exact tag and post-tag SDK/Docker verification in the publication run. |
+
+- Approved merge commit: `d8f79ee3f758ef3725e78ec14037220f74a095db`, parents `2b7577119a8349b3d395f4e57facb607726ed331` and `8a6f17b2e9fbfdd9ebaf33085efbf043863c4634`. PR synthetic merge and actual merge tree match `6f6a25b94be9187a4ecec335abfef76c75113548`. [Post-merge verification](https://github.com/alandtsang/cronkit-demo/pull/9#issuecomment-7765050725).
+- PR and main release CI: classify, docs, quality, functional, distributed, fault and ci-gate all PASS; performance and stability SKIPPED by the explicit one-time release mode. Main logs confirm `CI gate PASS: release`. 20 classifier regression tests passed. Exact stable SDK, host and container binary pin, 7 functional and 5 distributed subtests, scheduler uniqueness/pause, persistence, cross-worker contention, Redis/MySQL failure/recovery, lease loss, process/partition recovery and repeated recovery passed. No fresh large performance or soak campaign and no new capacity claim.
+- The final metadata commit changes only README.md, CHANGELOG.md and this report; retain all previously tested runtime and dependency blobs and the existing CI policy. The pinned original main BASE means the one-time exception is spent for future normal main pushes. Manual full CI remains available.
+- SDK tag v0.4.0: `06701d416ad81aab2c388a33cd6a80b4f3306567`. go.mod blob `0e8a57bc8f560dbe5aa3a774554cc0d8dbd151e1`, go.sum blob `cca9343a56094210b551b59f1d8d1d8d8f04db1e`. Module checksum `h1:ZDRJ43Ji9vLa0FI5IDnumi//EPer1GTHLXKFx6yxO5U=`; GoMod checksum `h1:OqbrFzNP3tJXlLtCwPREo+vAL1d3RZpt079FqCM4MEg=`. No replace.
+- R01 optimization deferred, R02 bounded acceptance, R03 SDK handler contract accepted, PR43 historical observer overhead risk accepted and optimization deferred. No production SLA, exactly-once or live mixed-version upgrade guarantee. Follow the upgrade/rollback guidance below. Branch protection summary reports no required checks; detailed administration endpoint inaccessible (403); actual CI was checked and protection settings unchanged.
+- Tag the exact final main commit only after all document checks and comparison against the approved merge pass. Use a stable GitHub Release and verify a clean checkout of the official tag, dependency checksums, fresh Docker build and compact smoke. Do not publish a registry image as part of this source release.
+
+---
+
+## Historical preparation record (before DR06/DR07 authorization)
+
+The remaining text preserves the staged historical decisions, HOLD states and evidence as they existed at each checkpoint. The final decision above supersedes those earlier HOLD statements.
 
 Status: candidate; not tagged or released. The owner authorized preparation and upgrading the SDK to its stable published v0.4.0. Demo main baseline `2b7577119a8349b3d395f4e57facb607726ed331` represents the existing v0.3.0 SDK harness, also used by the historical D1 campaign. The existing Demo v0.1.0 remains the latest published Demo release.
 
