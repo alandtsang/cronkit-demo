@@ -1,0 +1,95 @@
+name: Demo v0.2.0 compact release preparation
+on:
+  push:
+    branches: [acceptance/v0.2.0-release-prepare]
+    paths: ['.github/workflows/v0.2.0-release-prepare.yml']
+permissions:
+  contents: read
+jobs:
+  candidate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      DEMO_SHA: '6c5c90dcd78127ec163a196cf4eaefe349ec7a77'
+      SDK_SHA: '06701d416ad81aab2c388a33cd6a80b4f3306567'
+      SDK_VERSION: 'v0.4.0'
+      DEMO_IMAGE: cronkit-demo-v020-candidate:local
+      COMPOSE_PROJECT_NAME: cronkit-demo-v020-candidate
+      GOPROXY: https://proxy.golang.org
+      GOSUMDB: sum.golang.org
+      GOPRIVATE: ''
+      GONOSUMDB: ''
+      GONOPROXY: ''
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: '6c5c90dcd78127ec163a196cf4eaefe349ec7a77'
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.x'
+          cache: false
+      - name: Verify exact Demo candidate, released SDK tag and module checksum
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$DEMO_SHA"
+          test -z "$(git status --porcelain)"
+          test "$(git ls-remote https://github.com/alandtsang/cronkit.git refs/tags/v0.4.0 | cut -f1)" = "$SDK_SHA"
+          mkdir -p "$RUNNER_TEMP/candidate-evidence"
+          printf 'DEMO_SHA=%s\nSDK_SHA=%s\nSDK_VERSION=%s\n' "$DEMO_SHA" "$SDK_SHA" "$SDK_VERSION" | tee "$RUNNER_TEMP/candidate-evidence/refs.txt"
+          go mod tidy
+          git diff --exit-code -- go.mod go.sum
+          go mod verify
+          go list -m -json github.com/alandtsang/cronkit | tee "$RUNNER_TEMP/candidate-evidence/module.json"
+          jq -e --arg v "$SDK_VERSION" '.Version == $v and .Replace == null' "$RUNNER_TEMP/candidate-evidence/module.json"
+          go mod download -json github.com/alandtsang/cronkit@v0.4.0 | tee "$RUNNER_TEMP/candidate-evidence/download.json"
+          jq -e '.Version == "v0.4.0" and .Sum == "h1:ZDRJ43Ji9vLa0FI5IDnumi//EPer1GTHLXKFx6yxO5U=" and .GoModSum == "h1:OqbrFzNP3tJXlLtCwPREo+vAL1d3RZpt079FqCM4MEg="' "$RUNNER_TEMP/candidate-evidence/download.json"
+      - name: Docs, classifier and mock-only script checks
+        run: |
+          set -euo pipefail
+          python3 scripts/ci/check-docs.py
+          python3 scripts/ci/test_classify.py
+          bash scripts/scaling-failure-test.sh
+          find scripts -name '*.sh' -type f -print0 | xargs -0 -r -n 1 bash -n
+          python3 -m compileall -q scripts
+      - name: Vet, race and build
+        run: |
+          set -euo pipefail
+          go vet ./...
+          go test -race ./...
+          go build -o "$RUNNER_TEMP/demo-candidate" ./cmd/demo
+          go version -m "$RUNNER_TEMP/demo-candidate" | tee "$RUNNER_TEMP/candidate-evidence/build.txt"
+          awk -v v="$SDK_VERSION" '$1=="dep" && $2=="github.com/alandtsang/cronkit" && $3==v {found=1} END {exit !found}' "$RUNNER_TEMP/candidate-evidence/build.txt"
+      - name: Build and verify candidate container
+        run: |
+          set -euo pipefail
+          docker build -t "$DEMO_IMAGE" .
+          cid=$(docker create "$DEMO_IMAGE")
+          docker cp "$cid:/usr/local/bin/demo" "$RUNNER_TEMP/demo-image-candidate"
+          docker rm "$cid"
+          go version -m "$RUNNER_TEMP/demo-image-candidate" | tee "$RUNNER_TEMP/candidate-evidence/image-build.txt"
+          awk -v v="$SDK_VERSION" '$1=="dep" && $2=="github.com/alandtsang/cronkit" && $3==v {found=1} END {exit !found}' "$RUNNER_TEMP/candidate-evidence/image-build.txt"
+          docker image inspect --format '{{.Id}}' "$DEMO_IMAGE" | tee "$RUNNER_TEMP/candidate-evidence/image-id.txt"
+      - name: Disposable two-instance MySQL and Redis stack
+        run: |
+          cp .env.example .env
+          docker compose -f compose.yaml -f compose.acceptance.yaml up -d --no-build
+      - name: Functional smoke (no performance or soak)
+        run: |
+          set -euo pipefail
+          bash scripts/smoke-test.sh | tee "$RUNNER_TEMP/candidate-evidence/smoke.log"
+          grep -q '^smoke passed:' "$RUNNER_TEMP/candidate-evidence/smoke.log"
+          bash scripts/acceptance-test.sh | tee "$RUNNER_TEMP/candidate-evidence/functional.log"
+          grep -q -- '--- PASS: TestFunctional ' "$RUNNER_TEMP/candidate-evidence/functional.log"
+      - name: Cleanup disposable stack
+        if: always()
+        run: |
+          if test -f .env; then
+            docker compose -f compose.yaml -f compose.acceptance.yaml down -v --remove-orphans
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: candidate-evidence
+          path: ${{ runner.temp }}/candidate-evidence
+          retention-days: 30
