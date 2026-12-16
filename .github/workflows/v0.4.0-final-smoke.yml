@@ -1,0 +1,78 @@
+name: v0.4.0 final candidate smoke
+on:
+  push:
+    branches: [acceptance/v0.4.0-final-smoke]
+    paths: ['.github/workflows/v0.4.0-final-smoke.yml']
+permissions:
+  contents: read
+jobs:
+  candidate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SDK_SHA: 'a895bfa08342326f08432d2748cae397be9d1951'
+      DEMO_SHA: '2b7577119a8349b3d395f4e57facb607726ed331'
+      DEMO_IMAGE: cronkit-demo-release-candidate:local
+      COMPOSE_PROJECT_NAME: cronkit-release-candidate
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: '2b7577119a8349b3d395f4e57facb607726ed331'
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.x'
+          cache: false
+      - name: Pin exact merged SDK in disposable Demo checkout
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$DEMO_SHA"
+          test -z "$(git status --porcelain)"
+          mkdir -p "$RUNNER_TEMP/candidate-evidence"
+          printf 'SDK_SHA=%s\nDEMO_SHA=%s\n' "$SDK_SHA" "$DEMO_SHA" | tee "$RUNNER_TEMP/candidate-evidence/refs.txt"
+          go get "github.com/alandtsang/cronkit@$SDK_SHA"
+          go mod tidy
+          go list -m -json github.com/alandtsang/cronkit | tee "$RUNNER_TEMP/candidate-evidence/module.json"
+          version=$(go list -m -f '{{.Version}}' github.com/alandtsang/cronkit)
+          short_sha=$(printf '%s' "$SDK_SHA" | cut -c1-12)
+          case "$version" in *-"$short_sha") ;; *) echo "unexpected SDK pseudo-version: $version"; exit 1;; esac
+          printf 'SDK_VERSION=%s\n' "$version" >> "$GITHUB_ENV"
+      - name: Vet, race and build
+        run: |
+          go vet ./...
+          go test -race ./...
+          go build -o "$RUNNER_TEMP/demo-candidate" ./cmd/demo
+          go version -m "$RUNNER_TEMP/demo-candidate" | tee "$RUNNER_TEMP/candidate-evidence/build.txt"
+          grep -F github.com/alandtsang/cronkit "$RUNNER_TEMP/candidate-evidence/build.txt" | grep -F "$SDK_VERSION"
+      - name: Build and verify candidate container
+        run: |
+          docker build -t "$DEMO_IMAGE" .
+          cid=$(docker create "$DEMO_IMAGE")
+          docker cp "$cid:/usr/local/bin/demo" "$RUNNER_TEMP/demo-image-candidate"
+          docker rm "$cid"
+          go version -m "$RUNNER_TEMP/demo-image-candidate" | tee "$RUNNER_TEMP/candidate-evidence/image-build.txt"
+          grep -F github.com/alandtsang/cronkit "$RUNNER_TEMP/candidate-evidence/image-build.txt" | grep -F "$SDK_VERSION"
+          docker image inspect --format '{{.Id}}' "$DEMO_IMAGE" | tee "$RUNNER_TEMP/candidate-evidence/image-id.txt"
+      - name: Disposable two-instance MySQL and Redis stack
+        run: |
+          cp .env.example .env
+          docker compose -f compose.yaml -f compose.acceptance.yaml up -d --no-build
+      - name: Functional smoke (not performance)
+        run: |
+          set -o pipefail
+          bash scripts/smoke-test.sh | tee "$RUNNER_TEMP/candidate-evidence/smoke.log"
+          grep -q '^smoke passed:' "$RUNNER_TEMP/candidate-evidence/smoke.log"
+          bash scripts/acceptance-test.sh | tee "$RUNNER_TEMP/candidate-evidence/functional.log"
+          grep -q -- '--- PASS: TestFunctional ' "$RUNNER_TEMP/candidate-evidence/functional.log"
+      - name: Cleanup disposable stack
+        if: always()
+        run: |
+          if test -f .env; then
+            docker compose -f compose.yaml -f compose.acceptance.yaml down -v --remove-orphans
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: candidate-evidence
+          path: ${{ runner.temp }}/candidate-evidence
+          retention-days: 30
