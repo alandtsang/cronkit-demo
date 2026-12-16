@@ -42,3 +42,35 @@ Risks accepted for SDK v0.4.0 remain scoped: R01 cancellation-grace deferred; R0
 - DR06/DR07 HOLD: before opening the merge PR agree a narrowly scoped merge and main CI plan that preserves the conservative general classifier; the normal dependency-change gate would run full CI. Do not merge, publish or deploy without separate owner confirmation.
 
 Historical D1/SDK results and R01–R03/PR43 residuals retain their original scopes. The compact candidate evidence establishes SDK integration/functional compatibility, not new throughput or production SLA.
+
+
+## DR06 Merge Gate design review — 2026-12-16
+
+**Candidate tree and existing evidence revalidated. Technical readiness GO for gate implementation review; merge and publication HOLD.**
+
+### Verified evidence and immutable scope
+
+- Main remains `2b7577119a8349b3d395f4e57facb607726ed331`; [baseline main CI 49292229892](https://github.com/alandtsang/cronkit-demo/actions/runs/49292229892) completed successfully with all nine jobs (including full distributed, fault, performance and stability, on the old v0.3.0 SDK). Do not treat that old run as current-module performance proof.
+- Candidate at review `e1136401985a6628367156524a4d55511dfdd71f` is two commits ahead, zero behind; the diff has exactly go.mod, go.sum, README, CHANGELOG and this report. Compared to exact tested `6c5c90dcd78127ec163a196cf4eaefe349ec7a77` it changes this report only. This design-review entry is another documentation-only successor.
+- Stable SDK tag still resolves to `06701d416ad81aab2c388a33cd6a80b4f3306567`; exact candidate module blobs: go.mod `0e8a57bc8f560dbe5aa3a774554cc0d8dbd151e1`; go.sum `cca9343a56094210b551b59f1d8d1d8d8f04db1e`. Compare the entire blobs, not just the module version string.
+- Rechecked successful [D1 historical experiment](https://github.com/alandtsang/cronkit/actions/runs/49526465545), [prepublication SDK candidate smoke](https://github.com/alandtsang/cronkit-demo/actions/runs/49707734761), [SDK final distributed integration](https://github.com/alandtsang/cronkit/actions/runs/49712973143), [SDK official module consumer](https://github.com/alandtsang/cronkit/actions/runs/49713311630), and [exact released dependency compact Demo validation](https://github.com/alandtsang/cronkit-demo/actions/runs/49738208753). The last artifact is not expired. Distinct workload/commit scopes retained; no new performance claim.
+- Main branch summary reports protected=false, required contexts empty and rulesets empty; classic detailed protection API returns 403. Do not infer unobserved settings or change protections. Explicit owner approvals and actual success checks remain mandatory in this release process. No open PR, no v0.2.0 tag or release.
+
+### Proposed one-time, fail-closed release classification (requires owner approval before implementation)
+
+The existing classifier returns full for any dependency change, on pull_request and push. Do not disable workflows, use a skip-CI commit, force merge, modify required-check settings or introduce a general dependency-only quick rule. Instead propose a reviewed, narrowly scoped fourth classification `release` for **this one upgrade only**. The rest of docs/quick/full behavior stays unchanged; workflow_dispatch remains full, and unknown/unreadable scope remains full.
+
+- Require canonical repository `alandtsang/cronkit-demo`, exact old main BASE `2b7577119a8349b3d395f4e57facb607726ed331`, existing approved predecessor `e1136401985a6628367156524a4d55511dfdd71f` in ancestry, and head tree equal to the PR test merge checkout tree. On PR, require same-repository head `release/v0.2.0` and target main, merge base and actual base equal the pinned BASE. On main push, require main ref and exact before SHA, verified two-parent Merge Commit (first parent BASE, second parent the reviewed release branch) for the exception. Do not use labels or a mutable input alone to enable it.
+- Require exact go.mod/go.sum blobs above (no replace/other module changes) and strict diff allowlist: the existing five release files and only reviewed CI files `.github/workflows/ci.yml`, `scripts/ci/classify.py`, `scripts/ci/test_classify.py` (or another specifically reviewed guard file if needed). Fail closed to full if any other tracked path, unexpected file type/mode, deletion, rename, dependency hash, base, repository, ref or ancestry differs; verify raw diff and exact approved candidate tree/CI definitions before opening PR and merging. No handler, API, Compose, Dockerfile, migrations or acceptance-script change.
+- In release mode run existing classify, docs, quality, functional, distributed, fault and ci-gate jobs. Only performance and stability are explicitly skipped; retain all existing distributed/fault correctness scripts in disposable environments, no large D1/pool/queue/soak replay. Add exact SDK release/tag/module verification and host/container build proof if practical without unrelated workflow changes. The existing full mode still runs all nine jobs; ordinary docs/quick paths unchanged. ci-gate must check exact success/skip expectations and reject failed, cancelled or missing required jobs. No false PASS for skipped jobs.
+- Unit/regression test the single allowed PR and main merge case; wrong branch/fork, base drift, unrelated dependency, unexpected path, file mode/deletion/rename, untrusted or missing ancestry, wrong module hash, malformed/missing inputs and manual dispatch all retain full when relevant. Test existing docs and quick cases unchanged and full gate still requires perf/stability. Verify syntax and isolated classifier tests before opening PR. Compare reviewed main base + candidate with actual synthetic PR merge; inspect exact workflow/CI logs and confirm level=release. If unexpected full selection, do not bypass; inspect and ask for decision.
+- Owner approves actual merge separately after PR CI is all required success; use Merge Commit with expected head guard and compare actual main commit's ordered parents and tree to approved synthetic merge. Main CI must run the same release gate on the exact merge SHA, then verify actual job statuses. If main advances or the release tree changes, expire this exception and reopen review. After successful main CI, the pinned before/base cannot match any subsequent ordinary main push, so the exception is spent. Keep manual full CI available; review cleanup separately rather than silently changing policy again. Tag only after new owner release authorization.
+
+| Mode | classify/docs | quality/functional | distributed/fault | performance/stability | ci-gate |
+| --- | --- | --- | --- | --- | --- |
+| docs (existing) | run | skip | skip | skip | run |
+| quick (existing) | run | run | skip | skip | run |
+| release (proposed, one-time) | run | run | run | skip | run |
+| full (existing) | run | run | run | run | run |
+
+The proposed exception is a deliberate, release-specific change of scope; it is not an unchanged full CI on this upgrade. Owner must approve it before implementation and PR creation. No code or workflow modification, PR, main update, tag or release in this design-review step.
