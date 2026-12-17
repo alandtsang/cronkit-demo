@@ -39,19 +39,26 @@ func Register(ctx context.Context, m *cronkit.DurableManager, instance string) e
 	}
 	if os.Getenv("CRONKIT_BENCHMARK_MODE") == "1" {
 		for i := 1; i < 100; i++ {
-			defs = append(defs, cronkit.JobDefinition{Name: fmt.Sprintf("bench_noop_%03d", i), Schedule: "0 0 1 1 *", Timezone: "UTC", Enabled: true, Timeout: 10*time.Second, Concurrency: cronkit.Allow, Handler: func(ctx context.Context) error { return ctx.Err() }})
+			defs = append(defs, cronkit.JobDefinition{Name: fmt.Sprintf("bench_noop_%03d", i), Schedule: "0 0 1 1 *", Timezone: "UTC", Enabled: true, Timeout: 10 * time.Second, Concurrency: cronkit.Allow, Handler: func(ctx context.Context) error { return ctx.Err() }})
 		}
 		for _, bench := range []struct {
-			name string
-			delay time.Duration
+			name   string
+			delay  time.Duration
 			policy cronkit.ConcurrencyPolicy
-		}{{"bench_noop", 0, cronkit.Allow}, {"bench_fast", 10*time.Millisecond, cronkit.Allow}, {"bench_medium", 100*time.Millisecond, cronkit.Allow}, {"bench_lock", 10*time.Millisecond, cronkit.Forbid}} {
+		}{{"bench_noop", 0, cronkit.Allow}, {"bench_fast", 10 * time.Millisecond, cronkit.Allow}, {"bench_medium", 100 * time.Millisecond, cronkit.Allow}, {"bench_lock", 10 * time.Millisecond, cronkit.Forbid}} {
 			delay := bench.delay
-			defs = append(defs, cronkit.JobDefinition{Name: bench.name, Schedule: "0 0 1 1 *", Timezone: "UTC", Enabled: true, Timeout: 10*time.Second, Concurrency: bench.policy, Handler: func(ctx context.Context) error {
-				if delay == 0 { return ctx.Err() }
+			defs = append(defs, cronkit.JobDefinition{Name: bench.name, Schedule: "0 0 1 1 *", Timezone: "UTC", Enabled: true, Timeout: 10 * time.Second, Concurrency: bench.policy, Handler: func(ctx context.Context) error {
+				if delay == 0 {
+					return ctx.Err()
+				}
 				timer := time.NewTimer(delay)
 				defer timer.Stop()
-				select { case <-ctx.Done(): return ctx.Err(); case <-timer.C: return nil }
+				select {
+				case <-ctx.Done():
+					return ctx.Err()
+				case <-timer.C:
+					return nil
+				}
 			}})
 		}
 	}
